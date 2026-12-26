@@ -1,0 +1,2681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="Tiltfall — A mobile-first Vampire Survivors-style roguelike where you calibrate your phone's resting angle and tilt to survive endless waves." />
+  <title>Tiltfall — Tilt-Controlled Roguelike Survivor</title>
+  <style>
+    :root {
+      --bg: #0e1312;
+      --panel: rgba(20, 26, 24, 0.92);
+      --panel-solid: #161d1b;
+      --border: rgba(214, 198, 165, 0.18);
+      --border-strong: rgba(235, 190, 102, 0.48);
+      --text: #f3ede0;
+      --muted: #9da89f;
+      --amber: #f2b84b;
+      --amber-soft: rgba(242, 184, 75, 0.16);
+      --teal: #57d1b6;
+      --coral: #e56353;
+      --ice: #7fd4f5;
+      --font-display: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+      --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      touch-action: none;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    /* HUD */
+    .hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    }
+
+    .hud.hidden {
+      display: none;
+    }
+
+    .hud-top {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .xp-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(12, 16, 15, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+    }
+
+    .xp-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3da891, #6ee7c8);
+      transition: width 0.12s ease-out;
+    }
+
+    .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .stat-cluster {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(15, 21, 19, 0.8);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      font-size: 13px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    .chip-label {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .chip-value {
+      color: var(--text);
+    }
+
+    .timer-chip {
+      font-family: var(--font-ui);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      color: var(--amber);
+      padding: 6px 14px;
+    }
+
+    .icon-btn {
+      pointer-events: auto;
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(18, 24, 22, 0.85);
+      color: var(--text);
+      border-radius: 10px;
+      height: 36px;
+      min-width: 36px;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      border-color: var(--border-strong);
+      background: rgba(28, 37, 34, 0.92);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.95);
+    }
+
+    .weapon-bar {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 2px;
+    }
+
+    .w-slot {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: rgba(14, 19, 18, 0.78);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      font-size: 15px;
+    }
+
+    .w-slot .w-lvl {
+      position: absolute;
+      bottom: -4px;
+      right: -4px;
+      background: var(--amber);
+      color: #17140d;
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1;
+      padding: 2px 4px;
+      border-radius: 5px;
+      border: 1px solid #0e1312;
+    }
+
+    .hud-bottom {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+      width: 100%;
+    }
+
+    /* Live Tilt Spirit Level */
+    .tilt-widget {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 16px;
+      background: rgba(14, 20, 18, 0.78);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      pointer-events: auto;
+    }
+
+    .spirit-ring {
+      position: relative;
+      width: 68px;
+      height: 68px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 50% 45%, rgba(45, 58, 52, 0.6), rgba(11, 16, 15, 0.92));
+      border: 1.5px solid rgba(214, 198, 165, 0.28);
+      box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65);
+      flex-shrink: 0;
+    }
+
+    .spirit-deadzone {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      border: 1px dashed rgba(242, 184, 75, 0.42);
+      background: rgba(242, 184, 75, 0.06);
+    }
+
+    .spirit-cross {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 10px;
+      height: 10px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    .spirit-cross::before,
+    .spirit-cross::after {
+      content: "";
+      position: absolute;
+      background: rgba(243, 237, 224, 0.28);
+    }
+    .spirit-cross::before { left: 4.5px; top: 0; width: 1px; height: 10px; }
+    .spirit-cross::after { top: 4.5px; left: 0; height: 1px; width: 10px; }
+
+    .spirit-dot {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      background: var(--amber);
+      box-shadow: 0 0 10px rgba(242, 184, 75, 0.85);
+      transition: background 0.12s ease;
+    }
+
+    .spirit-dot.idle {
+      background: var(--teal);
+      box-shadow: 0 0 8px rgba(87, 209, 182, 0.65);
+    }
+
+    .tilt-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 11px;
+      color: var(--muted);
+      min-width: 78px;
+    }
+
+    .tilt-mode-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text);
+    }
+
+    .tilt-readout {
+      font-variant-numeric: tabular-nums;
+      color: var(--amber);
+      font-weight: 600;
+    }
+
+    .recenter-btn {
+      pointer-events: auto;
+      appearance: none;
+      border: 1px solid rgba(242, 184, 75, 0.45);
+      background: rgba(34, 30, 18, 0.86);
+      color: var(--amber);
+      border-radius: 14px;
+      padding: 12px 15px;
+      font-size: 13px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+
+    .recenter-btn:active {
+      transform: scale(0.94);
+    }
+
+    .recenter-btn.pulse {
+      animation: recenterPulse 0.45s ease;
+    }
+
+    @keyframes recenterPulse {
+      0% { box-shadow: 0 0 0 0 rgba(242, 184, 75, 0.65); }
+      100% { box-shadow: 0 0 0 18px rgba(242, 184, 75, 0); }
+    }
+
+    /* Boss HP bar */
+    .boss-bar-wrap {
+      position: fixed;
+      top: max(76px, calc(env(safe-area-inset-top) + 64px));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(320px, calc(100vw - 32px));
+      z-index: 11;
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      align-items: center;
+    }
+    .boss-bar-wrap.show { display: flex; }
+    .boss-name {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #f6b6a8;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+    }
+    .boss-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(18, 12, 12, 0.85);
+      border: 1px solid rgba(229, 99, 83, 0.55);
+      overflow: hidden;
+    }
+    .boss-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #b8372b, #f07e5b);
+      transition: width 0.08s linear;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: max(106px, calc(env(safe-area-inset-bottom) + 96px));
+      transform: translateX(-50%) translateY(10px);
+      background: rgba(19, 27, 24, 0.94);
+      border: 1px solid var(--border-strong);
+      color: var(--amber);
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 40;
+      white-space: nowrap;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Overlays */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(8, 12, 11, 0.72);
+      backdrop-filter: blur(8px);
+      overflow-y: auto;
+    }
+
+    .overlay.hidden {
+      display: none;
+    }
+
+    .card {
+      width: min(460px, 100%);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 24px 22px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-height: calc(100vh - 36px);
+      overflow-y: auto;
+    }
+
+    .brand-eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--teal);
+      text-align: center;
+    }
+
+    h1.title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(32px, 8vw, 44px);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-align: center;
+      color: var(--text);
+      line-height: 1.05;
+    }
+
+    .subtitle {
+      margin: 0;
+      text-align: center;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+
+    .best-row {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--muted);
+      padding-top: 2px;
+    }
+    .best-row strong {
+      color: var(--amber);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Calibration Panel */
+    .cal-box {
+      background: rgba(11, 16, 15, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .cal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .cal-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .status-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(87, 209, 182, 0.14);
+      color: var(--teal);
+      border: 1px solid rgba(87, 209, 182, 0.35);
+    }
+    .status-pill.warn {
+      background: rgba(242, 184, 75, 0.12);
+      color: var(--amber);
+      border-color: rgba(242, 184, 75, 0.35);
+    }
+
+    .cal-preview {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .cal-dial {
+      position: relative;
+      width: 92px;
+      height: 92px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: radial-gradient(circle at 50% 40%, rgba(45, 58, 52, 0.55), rgba(9, 13, 12, 0.95));
+      border: 1.5px solid rgba(214, 198, 165, 0.32);
+      box-shadow: inset 0 4px 14px rgba(0, 0, 0, 0.7);
+    }
+
+    .cal-info {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--muted);
+      flex: 1;
+    }
+
+    .cal-nums {
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    .btn-primary {
+      appearance: none;
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 18px;
+      background: linear-gradient(180deg, #f5c35b, #d89b2d);
+      color: #19140b;
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow: 0 8px 22px rgba(242, 184, 75, 0.25);
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover { filter: brightness(1.06); }
+    .btn-primary:active { transform: scale(0.98); }
+
+    .btn-secondary {
+      appearance: none;
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 14px;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    .btn-secondary:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: var(--border-strong);
+    }
+    .btn-secondary:active { transform: scale(0.98); }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .slider-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .slider-label span:last-child {
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--amber);
+      cursor: pointer;
+      margin: 0;
+    }
+
+    .toggle-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .toggle-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .toggle-chip input {
+      accent-color: var(--amber);
+      width: 15px;
+      height: 15px;
+    }
+
+    /* Level-up cards */
+    .levelup-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 26px;
+      text-align: center;
+      color: var(--amber);
+    }
+    .upgrade-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .upgrade-card {
+      appearance: none;
+      text-align: left;
+      width: 100%;
+      border: 1px solid var(--border);
+      background: rgba(14, 20, 18, 0.88);
+      border-radius: 14px;
+      padding: 13px 14px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      transition: transform 0.1s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .upgrade-card:hover {
+      border-color: var(--border-strong);
+      background: rgba(34, 41, 36, 0.92);
+      transform: translateY(-1px);
+    }
+    .upgrade-card:active {
+      transform: scale(0.985);
+    }
+    .up-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(242, 184, 75, 0.12);
+      border: 1px solid rgba(242, 184, 75, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+    .up-body {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      flex: 1;
+      min-width: 0;
+    }
+    .up-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .up-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .up-badge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(87, 209, 182, 0.18);
+      color: var(--teal);
+    }
+    .up-badge.lvl {
+      background: rgba(242, 184, 75, 0.16);
+      color: var(--amber);
+    }
+    .up-desc {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    /* Summary Grid */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .summary-cell {
+      background: rgba(12, 17, 16, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+    }
+    .summary-cell .s-val {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--amber);
+      font-variant-numeric: tabular-nums;
+    }
+    .summary-cell .s-lbl {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-top: 2px;
+    }
+
+    .hint-line {
+      font-size: 12px;
+      text-align: center;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    @media (max-width: 480px) {
+      .card { padding: 20px 16px; border-radius: 18px; }
+      .spirit-ring { width: 58px; height: 58px; }
+      .tilt-meta { display: none; }
+      .tilt-widget { padding: 6px; border-radius: 50%; }
+      .recenter-btn { padding: 10px 12px; font-size: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" aria-label="Tiltfall game arena"></canvas>
+
+  <!-- Active HUD -->
+  <div id="hud" class="hud hidden">
+    <div class="hud-top">
+      <div class="xp-track" aria-label="Experience progress">
+        <div id="xpFill" class="xp-fill"></div>
+      </div>
+      <div class="top-row">
+        <div class="stat-cluster">
+          <div class="chip"><span class="chip-label">LV</span><span id="hudLevel" class="chip-value">1</span></div>
+          <div class="chip"><span class="chip-label">KILLS</span><span id="hudKills" class="chip-value">0</span></div>
+        </div>
+        <div class="chip timer-chip" id="hudTimer">0:00</div>
+        <div class="stat-cluster">
+          <button id="btnMute" class="icon-btn" type="button" title="Toggle sound" aria-label="Toggle sound">🔊</button>
+          <button id="btnPause" class="icon-btn" type="button" title="Pause & calibrate" aria-label="Pause and calibrate">⏸</button>
+        </div>
+      </div>
+      <div id="weaponBar" class="weapon-bar"></div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="tilt-widget" id="hudTiltWidget" title="Live tilt indicator relative to neutral angle">
+        <div class="spirit-ring" id="hudSpiritRing">
+          <div class="spirit-deadzone" id="hudDeadzone"></div>
+          <div class="spirit-cross"></div>
+          <div class="spirit-dot idle" id="hudSpiritDot"></div>
+        </div>
+        <div class="tilt-meta">
+          <span class="tilt-mode-label" id="hudModeLabel">Tilt Ready</span>
+          <span class="tilt-readout" id="hudAngleReadout">0°, 0°</span>
+          <span>Δ from neutral</span>
+        </div>
+      </div>
+
+      <button id="btnQuickRecenter" class="recenter-btn" type="button" aria-label="Set current phone angle as neutral">
+        ◎ Set Neutral
+      </button>
+    </div>
+  </div>
+
+  <!-- Boss HP bar -->
+  <div id="bossBarWrap" class="boss-bar-wrap">
+    <div class="boss-name" id="bossName">Dread Warden</div>
+    <div class="boss-track"><div class="boss-fill" id="bossFill"></div></div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- Start Screen -->
+  <div id="startOverlay" class="overlay">
+    <div class="card">
+      <div class="brand-eyebrow">Roguelike Survivor</div>
+      <h1 class="title">TILTFALL</h1>
+      <p class="subtitle">Hold your phone however feels natural, set it as your neutral angle, then tilt to weave through endless ruin waves. Weapons fire automatically.</p>
+
+      <div class="cal-box">
+        <div class="cal-header">
+          <span class="cal-title">Resting Angle Calibration</span>
+          <span id="startSensorPill" class="status-pill warn">Tap to Enable Tilt</span>
+        </div>
+        <div class="cal-preview">
+          <div class="cal-dial">
+            <div class="spirit-deadzone" id="startDeadzone"></div>
+            <div class="spirit-cross"></div>
+            <div class="spirit-dot idle" id="startSpiritDot"></div>
+          </div>
+          <div class="cal-info">
+            <div id="startCalText">Enable tilt sensors on your phone, or play on desktop with WASD, Arrow keys, or touch/mouse drag.</div>
+            <div class="cal-nums" id="startCalNums">Neutral: not set • Offset: 0°, 0°</div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btnEnableTilt" class="btn-secondary" type="button">Enable Tilt Sensor</button>
+          <button id="btnSetNeutralStart" class="btn-secondary" type="button">Set Neutral Angle</button>
+        </div>
+      </div>
+
+      <button id="btnStart" class="btn-primary" type="button">Start Run</button>
+
+      <div class="best-row">
+        <span>Best Time: <strong id="bestTimeText">0:00</strong></span>
+        <span>Best Kills: <strong id="bestKillsText">0</strong></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause & Calibration Screen -->
+  <div id="pauseOverlay" class="overlay hidden">
+    <div class="card">
+      <h2 class="levelup-title" style="color: var(--text);">Paused &amp; Tilt Setup</h2>
+
+      <div class="cal-box">
+        <div class="cal-header">
+          <span class="cal-title">Phone Angle Calibration</span>
+          <span id="pauseSensorPill" class="status-pill warn">Tilt Standby</span>
+        </div>
+        <div class="cal-preview">
+          <div class="cal-dial">
+            <div class="spirit-deadzone" id="pauseDeadzone"></div>
+            <div class="spirit-cross"></div>
+            <div class="spirit-dot idle" id="pauseSpiritDot"></div>
+          </div>
+          <div class="cal-info">
+            <div>Hold your phone at your comfortable resting angle and press <strong>Set Current Angle</strong>.</div>
+            <div class="cal-nums" id="pauseCalNums">Offset: 0°, 0°</div>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btnPauseEnableTilt" class="btn-secondary" type="button">Enable Tilt</button>
+          <button id="btnPauseSetNeutral" class="btn-secondary" type="button">Set Current Angle</button>
+        </div>
+
+        <div class="slider-row">
+          <div class="slider-label"><span>Deadzone (ignore tiny wobble)</span><span id="deadzoneVal">3°</span></div>
+          <input id="sliderDeadzone" type="range" min="1" max="12" step="0.5" value="3" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Max Tilt (angle for full speed)</span><span id="maxTiltVal">18°</span></div>
+          <input id="sliderMaxTilt" type="range" min="8" max="35" step="1" value="18" />
+        </div>
+        <div class="toggle-row">
+          <label class="toggle-chip"><input id="chkInvertX" type="checkbox" /> Invert Left / Right</label>
+          <label class="toggle-chip"><input id="chkInvertY" type="checkbox" /> Invert Up / Down</label>
+        </div>
+      </div>
+
+      <button id="btnResume" class="btn-primary" type="button">Resume Run</button>
+      <button id="btnRestart" class="btn-secondary" type="button">Restart Run</button>
+      <div class="hint-line">Desktop controls: WASD / Arrow keys or drag anywhere on the arena.</div>
+    </div>
+  </div>
+
+  <!-- Level Up Draft -->
+  <div id="levelUpOverlay" class="overlay hidden">
+    <div class="card">
+      <div class="brand-eyebrow" id="levelUpEyebrow">Level 2 Reached</div>
+      <h2 class="levelup-title">Choose an Upgrade</h2>
+      <div id="upgradeList" class="upgrade-list"></div>
+      <div class="hint-line">Tap a card (or press 1, 2, or 3)</div>
+    </div>
+  </div>
+
+  <!-- Game Over -->
+  <div id="gameOverOverlay" class="overlay hidden">
+    <div class="card">
+      <div class="brand-eyebrow" style="color: var(--coral);">Run Ended</div>
+      <h2 class="title" style="font-size: 32px;">The Lantern Fades</h2>
+      <div class="summary-grid">
+        <div class="summary-cell"><div class="s-val" id="goTime">0:00</div><div class="s-lbl">Survived</div></div>
+        <div class="summary-cell"><div class="s-val" id="goKills">0</div><div class="s-lbl">Kills</div></div>
+        <div class="summary-cell"><div class="s-val" id="goLevel">1</div><div class="s-lbl">Level</div></div>
+        <div class="summary-cell"><div class="s-val" id="goBest">0:00</div><div class="s-lbl">Best Time</div></div>
+      </div>
+      <button id="btnPlayAgain" class="btn-primary" type="button">Play Again</button>
+      <button id="btnGameOverTitle" class="btn-secondary" type="button">Back to Calibration</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const DEG2RAD = Math.PI / 180;
+      const RAD2DEG = 180 / Math.PI;
+      const STORAGE_KEY = "tiltfall_save_v1";
+
+      // ---------- DOM ----------
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const hud = document.getElementById("hud");
+      const xpFill = document.getElementById("xpFill");
+      const hudLevel = document.getElementById("hudLevel");
+      const hudKills = document.getElementById("hudKills");
+      const hudTimer = document.getElementById("hudTimer");
+      const weaponBar = document.getElementById("weaponBar");
+      const btnMute = document.getElementById("btnMute");
+      const btnPause = document.getElementById("btnPause");
+      const btnQuickRecenter = document.getElementById("btnQuickRecenter");
+      const hudSpiritDot = document.getElementById("hudSpiritDot");
+      const hudDeadzone = document.getElementById("hudDeadzone");
+      const hudModeLabel = document.getElementById("hudModeLabel");
+      const hudAngleReadout = document.getElementById("hudAngleReadout");
+
+      const bossBarWrap = document.getElementById("bossBarWrap");
+      const bossName = document.getElementById("bossName");
+      const bossFill = document.getElementById("bossFill");
+      const toastEl = document.getElementById("toast");
+
+      const startOverlay = document.getElementById("startOverlay");
+      const startSensorPill = document.getElementById("startSensorPill");
+      const startCalText = document.getElementById("startCalText");
+      const startCalNums = document.getElementById("startCalNums");
+      const startSpiritDot = document.getElementById("startSpiritDot");
+      const startDeadzone = document.getElementById("startDeadzone");
+      const btnEnableTilt = document.getElementById("btnEnableTilt");
+      const btnSetNeutralStart = document.getElementById("btnSetNeutralStart");
+      const btnStart = document.getElementById("btnStart");
+      const bestTimeText = document.getElementById("bestTimeText");
+      const bestKillsText = document.getElementById("bestKillsText");
+
+      const pauseOverlay = document.getElementById("pauseOverlay");
+      const pauseSensorPill = document.getElementById("pauseSensorPill");
+      const pauseSpiritDot = document.getElementById("pauseSpiritDot");
+      const pauseDeadzone = document.getElementById("pauseDeadzone");
+      const pauseCalNums = document.getElementById("pauseCalNums");
+      const btnPauseEnableTilt = document.getElementById("btnPauseEnableTilt");
+      const btnPauseSetNeutral = document.getElementById("btnPauseSetNeutral");
+      const sliderDeadzone = document.getElementById("sliderDeadzone");
+      const sliderMaxTilt = document.getElementById("sliderMaxTilt");
+      const deadzoneVal = document.getElementById("deadzoneVal");
+      const maxTiltVal = document.getElementById("maxTiltVal");
+      const chkInvertX = document.getElementById("chkInvertX");
+      const chkInvertY = document.getElementById("chkInvertY");
+      const btnResume = document.getElementById("btnResume");
+      const btnRestart = document.getElementById("btnRestart");
+
+      const levelUpOverlay = document.getElementById("levelUpOverlay");
+      const levelUpEyebrow = document.getElementById("levelUpEyebrow");
+      const upgradeList = document.getElementById("upgradeList");
+
+      const gameOverOverlay = document.getElementById("gameOverOverlay");
+      const goTime = document.getElementById("goTime");
+      const goKills = document.getElementById("goKills");
+      const goLevel = document.getElementById("goLevel");
+      const goBest = document.getElementById("goBest");
+      const btnPlayAgain = document.getElementById("btnPlayAgain");
+      const btnGameOverTitle = document.getElementById("btnGameOverTitle");
+
+      // ---------- Persistent Settings / High Scores ----------
+      const save = {
+        bestTime: 0,
+        bestKills: 0,
+        deadzone: 3,
+        maxTilt: 18,
+        invertX: false,
+        invertY: false,
+        muted: false
+      };
+
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          Object.assign(save, parsed);
+        }
+      } catch (_) {}
+
+      function persist() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
+      }
+
+      sliderDeadzone.value = save.deadzone;
+      sliderMaxTilt.value = save.maxTilt;
+      deadzoneVal.textContent = `${save.deadzone}°`;
+      maxTiltVal.textContent = `${save.maxTilt}°`;
+      chkInvertX.checked = !!save.invertX;
+      chkInvertY.checked = !!save.invertY;
+      btnMute.textContent = save.muted ? "🔇" : "🔊";
+
+      function formatTime(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${m}:${r.toString().padStart(2, "0")}`;
+      }
+
+      function refreshBestUI() {
+        bestTimeText.textContent = formatTime(save.bestTime);
+        bestKillsText.textContent = String(save.bestKills);
+      }
+      refreshBestUI();
+
+      // ---------- Toast ----------
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1800);
+      }
+
+      // ---------- Procedural Audio ----------
+      let audioCtx = null;
+      let pickupCombo = 0;
+      let lastPickupTime = 0;
+
+      function ensureAudio() {
+        if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx && audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+      }
+
+      function playTone(freq, dur, type = "sine", vol = 0.06, slideTo = null) {
+        if (save.muted || !audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo !== null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
+        }
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      }
+
+      function sfxPickup() {
+        const now = performance.now();
+        pickupCombo = (now - lastPickupTime < 550) ? Math.min(10, pickupCombo + 1) : 0;
+        lastPickupTime = now;
+        const base = 520 * Math.pow(1.06, pickupCombo);
+        playTone(base, 0.09, "triangle", 0.045, base * 1.18);
+      }
+
+      function sfxShoot() {
+        playTone(460, 0.06, "triangle", 0.022, 240);
+      }
+
+      function sfxHit(kill = false) {
+        if (kill) playTone(210, 0.08, "sawtooth", 0.032, 95);
+        else playTone(165, 0.045, "square", 0.014, 110);
+      }
+
+      function sfxNova() {
+        playTone(300, 0.25, "sine", 0.055, 620);
+      }
+
+      function sfxSpark() {
+        playTone(900, 0.09, "sawtooth", 0.024, 320);
+      }
+
+      function sfxLevelUp() {
+        [440, 554.37, 659.25, 880].forEach((f, i) => {
+          setTimeout(() => playTone(f, 0.22, "triangle", 0.055), i * 65);
+        });
+      }
+
+      function sfxPlayerHurt() {
+        playTone(150, 0.2, "sawtooth", 0.075, 58);
+      }
+
+      // ---------- 3D Gravity-Vector Tilt Calibration ----------
+      const tilt = {
+        supported: typeof window.DeviceOrientationEvent !== "undefined",
+        permissionGranted: false,
+        hasReading: false,
+        rawW: { x: 0, y: 0, z: 1 },
+        rawBeta: 0,
+        rawGamma: 0,
+        calibrated: false,
+        // Orthonormal basis tied to the calibrated resting phone angle
+        baseW: { x: 0, y: 0, z: 1 },
+        right0: { x: 1, y: 0, z: 0 },
+        up0: { x: 0, y: 1, z: 0 },
+        degX: 0,
+        degY: 0,
+        smoothX: 0,
+        smoothY: 0,
+        inputX: 0,
+        inputY: 0,
+        source: "idle" // "tilt" | "keys" | "drag" | "idle"
+      };
+
+      function normalize(v) {
+        const len = Math.hypot(v.x, v.y, v.z) || 1;
+        return { x: v.x / len, y: v.y / len, z: v.z / len };
+      }
+
+      function dot(a, b) {
+        return a.x * b.x + a.y * b.y + a.z * b.z;
+      }
+
+      function cross(a, b) {
+        return {
+          x: a.y * b.z - a.z * b.y,
+          y: a.z * b.x - a.x * b.z,
+          z: a.x * b.y - a.y * b.x
+        };
+      }
+
+      function deviceAnglesToUpVector(betaDeg, gammaDeg) {
+        // World-up unit vector in device coordinates (X=right, Y=top, Z=out of screen)
+        const b = betaDeg * DEG2RAD;
+        const g = gammaDeg * DEG2RAD;
+        const cb = Math.cos(b);
+        return normalize({
+          x: -cb * Math.sin(g),
+          y: Math.sin(b),
+          z: cb * Math.cos(g)
+        });
+      }
+
+      function getScreenAngleRad() {
+        const ang = (screen.orientation && typeof screen.orientation.angle === "number")
+          ? screen.orientation.angle
+          : (typeof window.orientation === "number" ? window.orientation : 0);
+        return ang * DEG2RAD;
+      }
+
+      function buildCalibratedBasis(w0) {
+        // Pick screen-right vector adjusted for portrait/landscape orientation
+        const sa = getScreenAngleRad();
+        const rawRight = { x: Math.cos(sa), y: -Math.sin(sa), z: 0 };
+        // Project rawRight onto plane perpendicular to w0
+        const d = dot(rawRight, w0);
+        let r = {
+          x: rawRight.x - d * w0.x,
+          y: rawRight.y - d * w0.y,
+          z: rawRight.z - d * w0.z
+        };
+        if (Math.hypot(r.x, r.y, r.z) < 0.05) {
+          // Fallback if phone is held completely sideways on edge
+          const alt = { x: 0, y: 0, z: 1 };
+          const d2 = dot(alt, w0);
+          r = { x: alt.x - d2 * w0.x, y: alt.y - d2 * w0.y, z: alt.z - d2 * w0.z };
+        }
+        r = normalize(r);
+        // Screen-up vector perpendicular to w0 and right
+        const u = normalize(cross(w0, r));
+        return { r, u };
+      }
+
+      function calibrateNeutral(silent = false) {
+        if (!tilt.hasReading) {
+          if (!silent) showToast("No tilt reading yet — tap Enable Tilt on phone");
+          return false;
+        }
+        tilt.baseW = { ...tilt.rawW };
+        const basis = buildCalibratedBasis(tilt.baseW);
+        tilt.right0 = basis.r;
+        tilt.up0 = basis.u;
+        tilt.calibrated = true;
+        tilt.degX = 0;
+        tilt.degY = 0;
+        tilt.smoothX = 0;
+        tilt.smoothY = 0;
+        btnQuickRecenter.classList.remove("pulse");
+        void btnQuickRecenter.offsetWidth;
+        btnQuickRecenter.classList.add("pulse");
+        updateSensorUI();
+        if (!silent) showToast("Neutral angle set!");
+        return true;
+      }
+
+      function onDeviceOrientation(e) {
+        if (e.beta === null || e.gamma === null) return;
+        tilt.rawBeta = e.beta;
+        tilt.rawGamma = e.gamma;
+        tilt.rawW = deviceAnglesToUpVector(e.beta, e.gamma);
+        if (!tilt.hasReading) {
+          tilt.hasReading = true;
+          tilt.permissionGranted = true;
+          calibrateNeutral(true);
+          updateSensorUI();
+        }
+      }
+
+      async function requestTiltPermission() {
+        ensureAudio();
+        if (typeof window.DeviceOrientationEvent === "undefined") {
+          showToast("No motion sensor — use WASD or touch drag");
+          updateSensorUI();
+          return false;
+        }
+        try {
+          if (typeof DeviceOrientationEvent.requestPermission === "function") {
+            const res = await DeviceOrientationEvent.requestPermission();
+            if (res !== "granted") {
+              showToast("Motion permission denied — use touch drag");
+              updateSensorUI();
+              return false;
+            }
+          }
+          window.removeEventListener("deviceorientation", onDeviceOrientation);
+          window.addEventListener("deviceorientation", onDeviceOrientation, true);
+          tilt.permissionGranted = true;
+          showToast("Tilt sensor enabled!");
+          setTimeout(() => {
+            if (tilt.hasReading) calibrateNeutral(true);
+            updateSensorUI();
+          }, 180);
+          updateSensorUI();
+          return true;
+        } catch (err) {
+          showToast("Couldn't enable tilt — use touch drag");
+          updateSensorUI();
+          return false;
+        }
+      }
+
+      // Auto-attach on Android/non-permission browsers so readings work right away
+      if (typeof window.DeviceOrientationEvent !== "undefined" &&
+          typeof DeviceOrientationEvent.requestPermission !== "function") {
+        window.addEventListener("deviceorientation", onDeviceOrientation, true);
+      }
+
+      window.addEventListener("orientationchange", () => {
+        if (tilt.hasReading && tilt.calibrated) {
+          setTimeout(() => calibrateNeutral(true), 220);
+        }
+      });
+
+      function updateSensorUI() {
+        const dzRatio = Math.min(0.85, save.deadzone / save.maxTilt);
+        const dzPct = `${(dzRatio * 100).toFixed(1)}%`;
+        hudDeadzone.style.width = dzPct;
+        hudDeadzone.style.height = dzPct;
+        startDeadzone.style.width = dzPct;
+        startDeadzone.style.height = dzPct;
+        pauseDeadzone.style.width = dzPct;
+        pauseDeadzone.style.height = dzPct;
+
+        const pills = [startSensorPill, pauseSensorPill];
+        if (tilt.hasReading) {
+          pills.forEach(p => {
+            p.textContent = "Tilt Active";
+            p.classList.remove("warn");
+          });
+          startCalText.textContent = "Sensor live! Hold your phone comfortably and tap Set Neutral Angle.";
+          btnEnableTilt.textContent = "Tilt Active ✓";
+          btnPauseEnableTilt.textContent = "Tilt Active ✓";
+        } else if (tilt.permissionGranted) {
+          pills.forEach(p => {
+            p.textContent = "Waiting...";
+            p.classList.add("warn");
+          });
+          startCalText.textContent = "Waiting for orientation reading from your device...";
+        } else if (tilt.supported) {
+          pills.forEach(p => {
+            p.textContent = "Tap to Enable Tilt";
+            p.classList.add("warn");
+          });
+          startCalText.textContent = "Enable tilt sensors on your phone, or play with WASD, Arrows, or touch/mouse drag.";
+        } else {
+          pills.forEach(p => {
+            p.textContent = "Desktop Mode";
+            p.classList.add("warn");
+          });
+          startCalText.textContent = "No phone gyroscope detected. Move with WASD, Arrow keys, or click-drag.";
+        }
+      }
+
+      function updateSpiritDots() {
+        const active = Math.hypot(tilt.inputX, tilt.inputY) > 0.05;
+        const maxOffsetPct = 38;
+        const px = tilt.inputX * maxOffsetPct;
+        const py = tilt.inputY * maxOffsetPct;
+        const transform = `translate(calc(-50% + ${px.toFixed(1)}%), calc(-50% + ${py.toFixed(1)}%))`;
+
+        [hudSpiritDot, startSpiritDot, pauseSpiritDot].forEach(el => {
+          el.style.transform = transform;
+          el.classList.toggle("idle", !active);
+        });
+
+        const dxStr = `${tilt.degX >= 0 ? "+" : ""}${tilt.degX.toFixed(0)}°`;
+        const dyStr = `${tilt.degY >= 0 ? "+" : ""}${tilt.degY.toFixed(0)}°`;
+        hudAngleReadout.textContent = `${dxStr}, ${dyStr}`;
+        pauseCalNums.textContent = `Neutral ${tilt.calibrated ? "set" : "auto"} • Offset: ${dxStr}, ${dyStr}`;
+        startCalNums.textContent = `Neutral: ${tilt.calibrated ? "set ✓" : "not set"} • Offset: ${dxStr}, ${dyStr}`;
+
+        if (tilt.source === "tilt") hudModeLabel.textContent = "Phone Tilt";
+        else if (tilt.source === "drag") hudModeLabel.textContent = "Touch Drag";
+        else if (tilt.source === "keys") hudModeLabel.textContent = "Keyboard";
+        else hudModeLabel.textContent = tilt.hasReading ? "Neutral" : "Tilt Ready";
+      }
+
+      // ---------- Keyboard & Touch/Mouse Drag Fallback ----------
+      const keys = new Set();
+      window.addEventListener("keydown", (e) => {
+        const k = e.key.toLowerCase();
+        if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k)) e.preventDefault();
+        keys.add(k);
+
+        if (state === "levelup" && ["1", "2", "3"].includes(k)) {
+          const idx = Number(k) - 1;
+          const card = upgradeList.children[idx];
+          if (card) card.click();
+        } else if (k === "p" || k === "escape") {
+          if (state === "playing") pauseGame();
+          else if (state === "paused") resumeGame();
+        } else if (k === "r" && state === "playing") {
+          calibrateNeutral(false);
+        }
+      });
+      window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
+
+      const drag = { active: false, id: null, startX: 0, startY: 0, curX: 0, curY: 0 };
+      canvas.addEventListener("pointerdown", (e) => {
+        if (state !== "playing") return;
+        ensureAudio();
+        drag.active = true;
+        drag.id = e.pointerId;
+        drag.startX = e.clientX;
+        drag.startY = e.clientY;
+        drag.curX = e.clientX;
+        drag.curY = e.clientY;
+      });
+      window.addEventListener("pointermove", (e) => {
+        if (!drag.active || e.pointerId !== drag.id) return;
+        drag.curX = e.clientX;
+        drag.curY = e.clientY;
+      });
+      function endDrag(e) {
+        if (!drag.active) return;
+        if (e && e.pointerId !== undefined && e.pointerId !== drag.id) return;
+        drag.active = false;
+        drag.id = null;
+      }
+      window.addEventListener("pointerup", endDrag);
+      window.addEventListener("pointercancel", endDrag);
+
+      function computeMovementInput(dt) {
+        // 1. Compute live phone tilt relative to calibrated neutral gravity vector
+        let tx = 0, ty = 0;
+        if (tilt.hasReading && tilt.calibrated) {
+          // Right edge down => rawW.x negative => -dot(rawW, right0) positive (move RIGHT)
+          const sinX = -dot(tilt.rawW, tilt.right0);
+          // Top edge tilted away/down => dot(rawW, up0) negative (move UP on screen, -Y)
+          const sinY = dot(tilt.rawW, tilt.up0);
+          let ax = Math.asin(Math.max(-1, Math.min(1, sinX))) * RAD2DEG;
+          let ay = Math.asin(Math.max(-1, Math.min(1, sinY))) * RAD2DEG;
+          if (save.invertX) ax = -ax;
+          if (save.invertY) ay = -ay;
+
+          // Smooth EMA to eliminate hand tremor
+          const alpha = 1 - Math.exp(-16 * dt);
+          tilt.smoothX += (ax - tilt.smoothX) * alpha;
+          tilt.smoothY += (ay - tilt.smoothY) * alpha;
+          tilt.degX = tilt.smoothX;
+          tilt.degY = tilt.smoothY;
+
+          const mag = Math.hypot(tilt.smoothX, tilt.smoothY);
+          if (mag > save.deadzone) {
+            const norm = Math.min(1, (mag - save.deadzone) / Math.max(1, save.maxTilt - save.deadzone));
+            const eased = Math.pow(norm, 1.05);
+            tx = (tilt.smoothX / mag) * eased;
+            ty = (tilt.smoothY / mag) * eased;
+          }
+        }
+
+        // 2. Keyboard override
+        let kx = 0, ky = 0;
+        if (keys.has("a") || keys.has("arrowleft")) kx -= 1;
+        if (keys.has("d") || keys.has("arrowright")) kx += 1;
+        if (keys.has("w") || keys.has("arrowup")) ky -= 1;
+        if (keys.has("s") || keys.has("arrowdown")) ky += 1;
+
+        if (kx !== 0 || ky !== 0) {
+          const klen = Math.hypot(kx, ky);
+          tilt.inputX = kx / klen;
+          tilt.inputY = ky / klen;
+          tilt.source = "keys";
+        } else if (drag.active && state === "playing") {
+          const dx = drag.curX - drag.startX;
+          const dy = drag.curY - drag.startY;
+          const dist = Math.hypot(dx, dy);
+          const maxR = 62;
+          if (dist > 6) {
+            const norm = Math.min(1, (dist - 6) / (maxR - 6));
+            tilt.inputX = (dx / dist) * norm;
+            tilt.inputY = (dy / dist) * norm;
+            tilt.source = "drag";
+          } else {
+            tilt.inputX = 0;
+            tilt.inputY = 0;
+            tilt.source = "drag";
+          }
+        } else if (Math.hypot(tx, ty) > 0.001) {
+          tilt.inputX = tx;
+          tilt.inputY = ty;
+          tilt.source = "tilt";
+        } else {
+          tilt.inputX = 0;
+          tilt.inputY = 0;
+          tilt.source = "idle";
+        }
+      }
+
+      // ---------- Canvas & Offscreen Stone Tile Texture ----------
+      let viewW = 800, viewH = 600;
+      let dpr = 1;
+      let tilePattern = null;
+
+      function buildFloorTexture() {
+        const size = 256;
+        const off = document.createElement("canvas");
+        off.width = size;
+        off.height = size;
+        const c = off.getContext("2d");
+
+        // Deep obsidian-moss stone base
+        c.fillStyle = "#161d1a";
+        c.fillRect(0, 0, size, size);
+
+        // Subtle flagstones (irregular 2x2 / offset pattern)
+        const stones = [
+          [2, 2, 122, 60, "#1c2420"],
+          [128, 2, 126, 60, "#1a221f"],
+          [2, 66, 62, 60, "#19201d"],
+          [68, 66, 120, 60, "#1d2622"],
+          [192, 66, 62, 60, "#1b231f"],
+          [2, 130, 124, 60, "#1b2320"],
+          [130, 130, 124, 60, "#1e2723"],
+          [2, 194, 86, 60, "#1c2521"],
+          [92, 194, 162, 60, "#19211e"]
+        ];
+        for (const [x, y, w, h, col] of stones) {
+          c.fillStyle = col;
+          c.beginPath();
+          c.roundRect(x, y, w, h, 4);
+          c.fill();
+          // faint top highlight bevel
+          c.strokeStyle = "rgba(215, 224, 210, 0.035)";
+          c.lineWidth = 1;
+          c.beginPath();
+          c.moveTo(x + 4, y + 1);
+          c.lineTo(x + w - 4, y + 1);
+          c.stroke();
+        }
+
+        // Organic grain speckles & tiny moss flecks
+        let seed = 4219;
+        const rand = () => {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        };
+        for (let i = 0; i < 420; i++) {
+          const x = rand() * size;
+          const y = rand() * size;
+          const r = 0.7 + rand() * 1.6;
+          c.fillStyle = rand() > 0.78
+            ? "rgba(86, 118, 92, 0.09)"
+            : rand() > 0.5
+              ? "rgba(255, 245, 220, 0.025)"
+              : "rgba(0, 0, 0, 0.14)";
+          c.fillRect(x, y, r, r);
+        }
+
+        // Subtle stone crack
+        c.strokeStyle = "rgba(8, 12, 10, 0.45)";
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(155, 134);
+        c.lineTo(166, 152);
+        c.lineTo(160, 174);
+        c.stroke();
+
+        tilePattern = ctx.createPattern(off, "repeat");
+      }
+
+      function resizeCanvas() {
+        dpr = Math.min(2, window.devicePixelRatio || 1);
+        viewW = window.innerWidth;
+        viewH = window.innerHeight;
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+        canvas.style.width = `${viewW}px`;
+        canvas.style.height = `${viewH}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (!tilePattern) buildFloorTexture();
+      }
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      // ---------- Game Catalog: Weapons & Passives ----------
+      const UPGRADES = {
+        lantern: {
+          id: "lantern", type: "weapon", icon: "✦", name: "Lantern Bolt", max: 6,
+          desc: (lvl) => lvl === 0 ? "Fires golden bolts at nearby foes." : "+1 bolt & +25% damage, faster fire."
+        },
+        orbit: {
+          id: "orbit", type: "weapon", icon: "☽", name: "Orbital Wards", max: 6,
+          desc: (lvl) => lvl === 0 ? "Spinning runestones shred close enemies." : "+1 orbital blade & +20% ward damage."
+        },
+        nova: {
+          id: "nova", type: "weapon", icon: "❄", name: "Frost Nova", max: 6,
+          desc: (lvl) => lvl === 0 ? "Pulses a freezing wave that slows foes." : "Wider chill radius, faster cooldown."
+        },
+        spark: {
+          id: "spark", type: "weapon", icon: "⚡", name: "Chain Spark", max: 6,
+          desc: (lvl) => lvl === 0 ? "Arcs lightning between clustered enemies." : "+1 bounce & stronger arc voltage."
+        },
+        lance: {
+          id: "lance", type: "weapon", icon: "↗", name: "Sunfire Lance", max: 6,
+          desc: (lvl) => lvl === 0 ? "Piercing beam aligned with your tilt." : "Wider beam, +35% damage, faster."
+        },
+        boots: {
+          id: "boots", type: "passive", icon: "🥾", name: "Swift Boots", max: 5,
+          desc: () => "+14% movement speed."
+        },
+        magnet: {
+          id: "magnet", type: "passive", icon: "◎", name: "Lodestone", max: 5,
+          desc: () => "+35% XP gem pickup radius."
+        },
+        vigor: {
+          id: "vigor", type: "passive", icon: "♥", name: "Vigor Charm", max: 5,
+          desc: () => "+25 max HP and restore 25 HP."
+        },
+        warhorn: {
+          id: "warhorn", type: "passive", icon: "⚔", name: "Warhorn", max: 5,
+          desc: () => "+18% damage for all weapons."
+        },
+        haste: {
+          id: "haste", type: "passive", icon: "⏱", name: "Haste Sigil", max: 5,
+          desc: () => "+12% attack speed."
+        }
+      };
+
+      // ---------- Game State ----------
+      let state = "start"; // "start" | "playing" | "paused" | "levelup" | "gameover"
+      let runTime = 0;
+      let kills = 0;
+      let nextBossAt = 60;
+      let spawnTimer = 0;
+      let shake = 0;
+      let cam = { x: 0, y: 0 };
+
+      let player = null;
+      let enemies = [];
+      let projectiles = [];
+      let gems = [];
+      let particles = [];
+      let floatTexts = [];
+      let rings = [];
+      let beams = [];
+      let arcs = [];
+      let orbitAngle = 0;
+      let weaponTimers = {};
+
+      function resetGame() {
+        runTime = 0;
+        kills = 0;
+        nextBossAt = 60;
+        spawnTimer = 0;
+        shake = 0;
+        orbitAngle = 0;
+
+        player = {
+          x: 0, y: 0,
+          vx: 0, vy: 0,
+          dirX: 1, dirY: 0,
+          radius: 13,
+          hp: 100,
+          maxHp: 100,
+          xp: 0,
+          xpNeed: 10,
+          level: 1,
+          invuln: 0,
+          bobPhase: 0,
+          baseSpeed: 195,
+          weapons: { lantern: 1 },
+          passives: {}
+        };
+
+        weaponTimers = { lantern: 0.25, nova: 1.5, spark: 1.2, lance: 1.0 };
+        enemies = [];
+        projectiles = [];
+        gems = [];
+        particles = [];
+        floatTexts = [];
+        rings = [];
+        beams = [];
+        arcs = [];
+        cam = { x: 0, y: 0 };
+
+        // Seed a couple of immediate enemies so the world feels alive
+        for (let i = 0; i < 6; i++) spawnEnemy("crawler");
+        renderWeaponBar();
+        updateHUD();
+      }
+
+      function getMoveSpeed() {
+        const lvl = player.passives.boots || 0;
+        return player.baseSpeed * (1 + lvl * 0.14);
+      }
+      function getPickupRadius() {
+        const lvl = player.passives.magnet || 0;
+        return 76 * (1 + lvl * 0.35);
+      }
+      function getDamageMult() {
+        const lvl = player.passives.warhorn || 0;
+        return 1 + lvl * 0.18;
+      }
+      function getCooldownMult() {
+        const lvl = player.passives.haste || 0;
+        return Math.pow(0.88, lvl);
+      }
+
+      function renderWeaponBar() {
+        weaponBar.innerHTML = "";
+        for (const [id, lvl] of Object.entries(player.weapons)) {
+          const def = UPGRADES[id];
+          const el = document.createElement("div");
+          el.className = "w-slot";
+          el.title = `${def.name} Lv ${lvl}`;
+          el.innerHTML = `<span>${def.icon}</span><span class="w-lvl">${lvl}</span>`;
+          weaponBar.appendChild(el);
+        }
+      }
+
+      function updateHUD() {
+        hudLevel.textContent = String(player.level);
+        hudKills.textContent = String(kills);
+        hudTimer.textContent = formatTime(runTime);
+        xpFill.style.width = `${Math.min(100, (player.xp / player.xpNeed) * 100)}%`;
+
+        const boss = enemies.find(e => e.isBoss);
+        if (boss) {
+          bossBarWrap.classList.add("show");
+          bossName.textContent = boss.name;
+          bossFill.style.width = `${Math.max(0, (boss.hp / boss.maxHp) * 100)}%`;
+        } else {
+          bossBarWrap.classList.remove("show");
+        }
+      }
+
+      // ---------- Enemy Spawning ----------
+      function spawnEnemy(kind) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = Math.hypot(viewW, viewH) * 0.55 + 48 + Math.random() * 60;
+        const x = player.x + Math.cos(angle) * dist;
+        const y = player.y + Math.sin(angle) * dist;
+        const timeScale = 1 + runTime / 140;
+
+        let e;
+        if (kind === "crawler") {
+          e = {
+            kind, x, y,
+            radius: 10,
+            hp: 16 * timeScale,
+            maxHp: 16 * timeScale,
+            speed: 78 + Math.min(48, runTime * 0.22),
+            dmg: 8,
+            xp: 1,
+            color: "#d9c8a9",
+            accent: "#8f3b2e"
+          };
+        } else if (kind === "brute") {
+          e = {
+            kind, x, y,
+            radius: 18,
+            hp: 58 * timeScale,
+            maxHp: 58 * timeScale,
+            speed: 52 + Math.min(26, runTime * 0.12),
+            dmg: 14,
+            xp: 5,
+            color: "#4a5950",
+            accent: "#f2a33a"
+          };
+        } else if (kind === "wisp") {
+          e = {
+            kind, x, y,
+            radius: 11,
+            hp: 28 * timeScale,
+            maxHp: 28 * timeScale,
+            speed: 108 + Math.min(42, runTime * 0.18),
+            dmg: 10,
+            xp: 5,
+            color: "#7fd4f5",
+            accent: "#eefbff",
+            phase: Math.random() * Math.PI * 2
+          };
+        } else {
+          // Mini-boss Dread Warden
+          const bossTier = Math.floor(runTime / 60);
+          const hp = 360 * (1 + bossTier * 0.65);
+          e = {
+            kind: "boss", isBoss: true, name: `Dread Warden ${bossTier > 0 ? "I".repeat(Math.min(5, bossTier)) : ""}`.trim(),
+            x, y,
+            radius: 28,
+            hp, maxHp: hp,
+            speed: 62 + Math.min(30, bossTier * 6),
+            dmg: 20,
+            xp: 45,
+            color: "#2c1e1d",
+            accent: "#e56353"
+          };
+          showToast("Dread Warden approaches!");
+        }
+        e.hitFlash = 0;
+        e.slowTimer = 0;
+        e.kbX = 0;
+        e.kbY = 0;
+        enemies.push(e);
+      }
+
+      // ---------- Combat Helpers ----------
+      function nearestEnemies(x, y, count = 1, maxDist = Infinity) {
+        return enemies
+          .map(e => ({ e, d: Math.hypot(e.x - x, e.y - y) }))
+          .filter(o => o.d <= maxDist)
+          .sort((a, b) => a.d - b.d)
+          .slice(0, count)
+          .map(o => o.e);
+      }
+
+      function addParticles(x, y, color, count = 7, speed = 120) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = speed * (0.35 + Math.random() * 0.75);
+          particles.push({
+            x, y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            life: 0.25 + Math.random() * 0.28,
+            maxLife: 0.5,
+            r: 2 + Math.random() * 2.5,
+            color
+          });
+        }
+      }
+
+      function addFloatText(x, y, text, color = "#f3ede0", big = false) {
+        if (floatTexts.length > 50) floatTexts.shift();
+        floatTexts.push({
+          x: x + (Math.random() - 0.5) * 10,
+          y: y - 10,
+          vy: -42,
+          text,
+          color,
+          big,
+          life: 0.58,
+          maxLife: 0.58
+        });
+      }
+
+      function spawnGem(x, y, value) {
+        gems.push({
+          x: x + (Math.random() - 0.5) * 12,
+          y: y + (Math.random() - 0.5) * 12,
+          value,
+          r: value >= 15 ? 8 : value >= 5 ? 6.5 : 5,
+          color: value >= 15 ? "#f2b84b" : value >= 5 ? "#7fd4f5" : "#57d1b6",
+          bob: Math.random() * Math.PI * 2,
+          magnet: false
+        });
+      }
+
+      function damageEnemy(e, dmg, kbDirX = 0, kbDirY = 0, kbForce = 95, color = "#f3ede0") {
+        if (e.hp <= 0) return;
+        e.hp -= dmg;
+        e.hitFlash = 0.11;
+        const resist = e.isBoss ? 0.12 : e.kind === "brute" ? 0.45 : 1;
+        e.kbX += kbDirX * kbForce * resist;
+        e.kbY += kbDirY * kbForce * resist;
+
+        addFloatText(e.x, e.y - e.radius, String(Math.round(dmg)), dmg >= 40 ? "#f2b84b" : color, dmg >= 40);
+        if (e.hp <= 0) {
+          kills++;
+          sfxHit(true);
+          addParticles(e.x, e.y, e.isBoss ? "#f2b84b" : e.accent, e.isBoss ? 24 : 9, e.isBoss ? 210 : 120);
+          if (e.isBoss) {
+            shake = Math.max(shake, 10);
+            for (let i = 0; i < 4; i++) spawnGem(e.x, e.y, 15);
+            player.hp = Math.min(player.maxHp, player.hp + 25);
+            addFloatText(player.x, player.y - 24, "+25 HP", "#57d1b6", true);
+          } else {
+            spawnGem(e.x, e.y, e.xp);
+          }
+        } else {
+          sfxHit(false);
+        }
+      }
+
+      // ---------- Level Up System ----------
+      function gainXP(amount) {
+        player.xp += amount;
+        if (player.xp >= player.xpNeed && state === "playing") {
+          player.xp -= player.xpNeed;
+          player.level++;
+          player.xpNeed = Math.round(10 + player.level * 7 + Math.pow(player.level, 1.38) * 2.2);
+          rings.push({ x: player.x, y: player.y, r: 10, maxR: 150, life: 0.4, maxLife: 0.4, color: "#f2b84b" });
+          sfxLevelUp();
+          openLevelUp();
+        }
+      }
+
+      function getUpgradeChoices() {
+        const pool = [];
+        for (const def of Object.values(UPGRADES)) {
+          const cur = def.type === "weapon" ? (player.weapons[def.id] || 0) : (player.passives[def.id] || 0);
+          if (cur < def.max) pool.push({ def, cur });
+        }
+        // Shuffle
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        return pool.slice(0, 3);
+      }
+
+      function applyUpgrade(id) {
+        const def = UPGRADES[id];
+        if (def.type === "weapon") {
+          player.weapons[id] = (player.weapons[id] || 0) + 1;
+          if (id === "nova" && weaponTimers.nova === undefined) weaponTimers.nova = 0.2;
+          if (id === "spark" && weaponTimers.spark === undefined) weaponTimers.spark = 0.2;
+          if (id === "lance" && weaponTimers.lance === undefined) weaponTimers.lance = 0.2;
+          renderWeaponBar();
+        } else {
+          player.passives[id] = (player.passives[id] || 0) + 1;
+          if (id === "vigor") {
+            player.maxHp += 25;
+            player.hp = Math.min(player.maxHp, player.hp + 25);
+          }
+        }
+      }
+
+      function openLevelUp() {
+        const choices = getUpgradeChoices();
+        if (choices.length === 0) {
+          player.hp = Math.min(player.maxHp, player.hp + 30);
+          showToast("Fully upgraded! +30 HP");
+          return;
+        }
+        state = "levelup";
+        levelUpEyebrow.textContent = `Level ${player.level} Reached`;
+        upgradeList.innerHTML = "";
+        choices.forEach(({ def, cur }) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "upgrade-card";
+          const badge = cur === 0
+            ? `<span class="up-badge">NEW</span>`
+            : `<span class="up-badge lvl">LV ${cur} → ${cur + 1}</span>`;
+          btn.innerHTML = `
+            <div class="up-icon">${def.icon}</div>
+            <div class="up-body">
+              <div class="up-head">
+                <span class="up-name">${def.name}</span>
+                ${badge}
+              </div>
+              <div class="up-desc">${def.desc(cur)}</div>
+            </div>
+          `;
+          btn.addEventListener("click", () => {
+            ensureAudio();
+            applyUpgrade(def.id);
+            levelUpOverlay.classList.add("hidden");
+            state = "playing";
+            lastFrame = performance.now();
+            updateHUD();
+          });
+          upgradeList.appendChild(btn);
+        });
+        levelUpOverlay.classList.remove("hidden");
+      }
+
+      // ---------- Simulation Tick ----------
+      function update(dt) {
+        runTime += dt;
+        const dmgMult = getDamageMult();
+        const cdMult = getCooldownMult();
+
+        // Player movement from tilt / keys / drag
+        const speed = getMoveSpeed();
+        player.vx = tilt.inputX * speed;
+        player.vy = tilt.inputY * speed;
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+
+        const moveMag = Math.hypot(tilt.inputX, tilt.inputY);
+        if (moveMag > 0.08) {
+          player.dirX = tilt.inputX / moveMag;
+          player.dirY = tilt.inputY / moveMag;
+          player.bobPhase += dt * (7 + moveMag * 7);
+        } else {
+          player.bobPhase += dt * 1.8;
+        }
+
+        if (player.invuln > 0) player.invuln -= dt;
+
+        // Smooth camera follow with subtle look-ahead in tilt direction
+        const targetCamX = player.x + tilt.inputX * 26;
+        const targetCamY = player.y + tilt.inputY * 26;
+        const camLerp = 1 - Math.exp(-7 * dt);
+        cam.x += (targetCamX - cam.x) * camLerp;
+        cam.y += (targetCamY - cam.y) * camLerp;
+
+        shake = Math.max(0, shake - dt * 28);
+
+        // Enemy spawning curve
+        const spawnInterval = Math.max(0.24, 1.15 - runTime * 0.0065);
+        spawnTimer -= dt;
+        if (spawnTimer <= 0 && enemies.length < 130) {
+          spawnTimer = spawnInterval;
+          const r = Math.random();
+          if (runTime > 80 && r < 0.22) spawnEnemy("wisp");
+          else if (runTime > 32 && r < 0.42) spawnEnemy("brute");
+          else spawnEnemy("crawler");
+
+          // Extra swarm pack as run heats up
+          if (runTime > 25 && Math.random() < Math.min(0.75, runTime / 150)) {
+            spawnEnemy("crawler");
+          }
+        }
+        if (runTime >= nextBossAt) {
+          spawnEnemy("boss");
+          nextBossAt += 60;
+        }
+
+        // --- Weapons ---
+        // 1. Lantern Bolt
+        if (player.weapons.lantern) {
+          const lvl = player.weapons.lantern;
+          weaponTimers.lantern -= dt;
+          if (weaponTimers.lantern <= 0 && enemies.length > 0) {
+            weaponTimers.lantern = Math.max(0.22, (0.78 - (lvl - 1) * 0.06) * cdMult);
+            const boltCount = Math.min(4, 1 + Math.floor(lvl / 2));
+            const targets = nearestEnemies(player.x, player.y, boltCount, 540);
+            if (targets.length > 0) {
+              sfxShoot();
+              targets.forEach((t, i) => {
+                const a = Math.atan2(t.y - player.y, t.x - player.x) + (targets.length === 1 && boltCount > 1 ? (i - (boltCount - 1) / 2) * 0.14 : 0);
+                projectiles.push({
+                  x: player.x, y: player.y,
+                  vx: Math.cos(a) * 430,
+                  vy: Math.sin(a) * 430,
+                  r: 5.5,
+                  dmg: (16 + (lvl - 1) * 5) * dmgMult,
+                  pierce: lvl >= 4 ? 2 : 1,
+                  hitIds: new Set(),
+                  life: 1.5
+                });
+              });
+            }
+          }
+        }
+
+        // 2. Orbital Wards
+        if (player.weapons.orbit) {
+          const lvl = player.weapons.orbit;
+          const count = 1 + Math.floor((lvl + 1) / 2);
+          const orbitR = 58 + (lvl - 1) * 7;
+          orbitAngle += dt * (2.6 + lvl * 0.32);
+          const orbDmg = (14 + (lvl - 1) * 5) * dmgMult;
+          for (let i = 0; i < count; i++) {
+            const a = orbitAngle + (Math.PI * 2 * i) / count;
+            const ox = player.x + Math.cos(a) * orbitR;
+            const oy = player.y + Math.sin(a) * orbitR;
+            for (const e of enemies) {
+              const d = Math.hypot(e.x - ox, e.y - oy);
+              if (d < e.radius + 11 && e.hitFlash <= 0) {
+                const nx = (e.x - player.x) / (Math.hypot(e.x - player.x, e.y - player.y) || 1);
+                const ny = (e.y - player.y) / (Math.hypot(e.x - player.x, e.y - player.y) || 1);
+                damageEnemy(e, orbDmg, nx, ny, 145, "#7fd4f5");
+              }
+            }
+          }
+        }
+
+        // 3. Frost Nova
+        if (player.weapons.nova) {
+          const lvl = player.weapons.nova;
+          weaponTimers.nova -= dt;
+          if (weaponTimers.nova <= 0) {
+            weaponTimers.nova = Math.max(1.4, (3.6 - (lvl - 1) * 0.3) * cdMult);
+            const radius = 115 + (lvl - 1) * 26;
+            const novaDmg = (20 + (lvl - 1) * 8) * dmgMult;
+            rings.push({ x: player.x, y: player.y, r: 12, maxR: radius, life: 0.38, maxLife: 0.38, color: "#7fd4f5" });
+            sfxNova();
+            for (const e of enemies) {
+              const d = Math.hypot(e.x - player.x, e.y - player.y);
+              if (d <= radius + e.radius) {
+                const nx = (e.x - player.x) / (d || 1);
+                const ny = (e.y - player.y) / (d || 1);
+                e.slowTimer = 2.4;
+                damageEnemy(e, novaDmg, nx, ny, 120, "#7fd4f5");
+              }
+            }
+          }
+        }
+
+        // 4. Chain Spark
+        if (player.weapons.spark) {
+          const lvl = player.weapons.spark;
+          weaponTimers.spark -= dt;
+          if (weaponTimers.spark <= 0 && enemies.length > 0) {
+            weaponTimers.spark = Math.max(0.95, (2.35 - (lvl - 1) * 0.18) * cdMult);
+            const bounces = 2 + lvl;
+            const sparkDmg = (22 + (lvl - 1) * 9) * dmgMult;
+            const visited = new Set();
+            let curX = player.x, curY = player.y;
+            const pts = [{ x: curX, y: curY }];
+            for (let b = 0; b < bounces; b++) {
+              let best = null, bestD = b === 0 ? 320 : 190;
+              for (const e of enemies) {
+                if (e.hp <= 0 || visited.has(e)) continue;
+                const d = Math.hypot(e.x - curX, e.y - curY);
+                if (d < bestD) { bestD = d; best = e; }
+              }
+              if (!best) break;
+              visited.add(best);
+              pts.push({ x: best.x, y: best.y });
+              damageEnemy(best, sparkDmg * Math.pow(0.9, b), 0, 0, 30, "#ffe88a");
+              curX = best.x; curY = best.y;
+            }
+            if (pts.length > 1) {
+              sfxSpark();
+              arcs.push({ pts, life: 0.2, maxLife: 0.2 });
+            }
+          }
+        }
+
+        // 5. Sunfire Lance
+        if (player.weapons.lance) {
+          const lvl = player.weapons.lance;
+          weaponTimers.lance -= dt;
+          if (weaponTimers.lance <= 0) {
+            weaponTimers.lance = Math.max(1.0, (2.6 - (lvl - 1) * 0.2) * cdMult);
+            const len = 250 + (lvl - 1) * 38;
+            const halfW = 14 + (lvl - 1) * 4;
+            const lanceDmg = (34 + (lvl - 1) * 14) * dmgMult;
+            const dx = player.dirX, dy = player.dirY;
+            beams.push({
+              x: player.x, y: player.y,
+              dx, dy, len, width: halfW * 2,
+              life: 0.24, maxLife: 0.24
+            });
+            playTone(340, 0.14, "sawtooth", 0.032, 160);
+            for (const e of enemies) {
+              const rx = e.x - player.x;
+              const ry = e.y - player.y;
+              const proj = rx * dx + ry * dy;
+              if (proj >= -10 && proj <= len) {
+                const perp = Math.abs(rx * -dy + ry * dx);
+                if (perp <= halfW + e.radius) {
+                  damageEnemy(e, lanceDmg, dx, dy, 130, "#f2b84b");
+                }
+              }
+            }
+          }
+        }
+
+        // --- Update Projectiles ---
+        for (let i = projectiles.length - 1; i >= 0; i--) {
+          const p = projectiles[i];
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          let remove = p.life <= 0;
+          if (!remove) {
+            for (const e of enemies) {
+              if (e.hp <= 0 || p.hitIds.has(e)) continue;
+              if (Math.hypot(e.x - p.x, e.y - p.y) < e.radius + p.r) {
+                p.hitIds.add(e);
+                const mag = Math.hypot(p.vx, p.vy) || 1;
+                damageEnemy(e, p.dmg, p.vx / mag, p.vy / mag, 95);
+                p.pierce--;
+                if (p.pierce <= 0) { remove = true; break; }
+              }
+            }
+          }
+          if (remove) projectiles.splice(i, 1);
+        }
+
+        // --- Update Enemies & Separation ---
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          if (e.hp <= 0) {
+            enemies.splice(i, 1);
+            continue;
+          }
+          if (e.hitFlash > 0) e.hitFlash -= dt;
+          if (e.slowTimer > 0) e.slowTimer -= dt;
+
+          const dx = player.x - e.x;
+          const dy = player.y - e.y;
+          const d = Math.hypot(dx, dy) || 1;
+          const slowMult = e.slowTimer > 0 ? 0.48 : 1;
+          let mx = (dx / d) * e.speed * slowMult;
+          let my = (dy / d) * e.speed * slowMult;
+
+          if (e.kind === "wisp") {
+            e.phase += dt * 3;
+            mx += (-dy / d) * Math.sin(e.phase) * 32;
+            my += (dx / d) * Math.sin(e.phase) * 32;
+          }
+
+          e.x += (mx + e.kbX) * dt;
+          e.y += (my + e.kbY) * dt;
+          const damp = Math.exp(-9 * dt);
+          e.kbX *= damp;
+          e.kbY *= damp;
+
+          // Contact damage with player
+          if (d < e.radius + player.radius - 2 && player.invuln <= 0) {
+            player.hp -= e.dmg;
+            player.invuln = 0.6;
+            shake = 7;
+            sfxPlayerHurt();
+            addParticles(player.x, player.y, "#e56353", 10, 140);
+            if (player.hp <= 0) {
+              player.hp = 0;
+              triggerGameOver();
+              return;
+            }
+          }
+        }
+
+        // Lightweight pairwise push so swarms feel chunky instead of overlapping into one pixel
+        for (let i = 0; i < enemies.length; i++) {
+          const a = enemies[i];
+          for (let j = i + 1; j < enemies.length; j++) {
+            const b = enemies[j];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const minD = a.radius + b.radius;
+            const d2 = dx * dx + dy * dy;
+            if (d2 > 0 && d2 < minD * minD) {
+              const d = Math.sqrt(d2);
+              const push = (minD - d) * 0.35;
+              const nx = dx / d, ny = dy / d;
+              a.x -= nx * push; a.y -= ny * push;
+              b.x += nx * push; b.y += ny * push;
+            }
+          }
+        }
+
+        // --- Update Gems ---
+        const pickupR = getPickupRadius();
+        for (let i = gems.length - 1; i >= 0; i--) {
+          const g = gems[i];
+          g.bob += dt * 4;
+          const dx = player.x - g.x;
+          const dy = player.y - g.y;
+          const d = Math.hypot(dx, dy);
+          if (d < pickupR) g.magnet = true;
+          if (g.magnet) {
+            const spd = 420;
+            g.x += (dx / (d || 1)) * spd * dt;
+            g.y += (dy / (d || 1)) * spd * dt;
+          }
+          if (d < player.radius + g.r + 6) {
+            sfxPickup();
+            gainXP(g.value);
+            gems.splice(i, 1);
+            if (state !== "playing") break;
+          }
+        }
+
+        // --- Visual FX ---
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vx *= Math.exp(-4 * dt);
+          pt.vy *= Math.exp(-4 * dt);
+          pt.life -= dt;
+          if (pt.life <= 0) particles.splice(i, 1);
+        }
+        for (let i = floatTexts.length - 1; i >= 0; i--) {
+          const ft = floatTexts[i];
+          ft.y += ft.vy * dt;
+          ft.life -= dt;
+          if (ft.life <= 0) floatTexts.splice(i, 1);
+        }
+        for (let i = rings.length - 1; i >= 0; i--) {
+          const rg = rings[i];
+          rg.life -= dt;
+          rg.r = rg.maxR * (1 - rg.life / rg.maxLife);
+          if (rg.life <= 0) rings.splice(i, 1);
+        }
+        for (let i = beams.length - 1; i >= 0; i--) {
+          beams[i].life -= dt;
+          if (beams[i].life <= 0) beams.splice(i, 1);
+        }
+        for (let i = arcs.length - 1; i >= 0; i--) {
+          arcs[i].life -= dt;
+          if (arcs[i].life <= 0) arcs.splice(i, 1);
+        }
+
+        updateHUD();
+      }
+
+      // ---------- Rendering ----------
+      function render() {
+        ctx.save();
+
+        // Screen shake offset
+        const sx = shake > 0 ? (Math.random() - 0.5) * shake * 1.8 : 0;
+        const sy = shake > 0 ? (Math.random() - 0.5) * shake * 1.8 : 0;
+
+        // World transform
+        const ox = viewW / 2 - cam.x + sx;
+        const oy = viewH / 2 - cam.y + sy;
+
+        // Tiled textured stone floor
+        ctx.save();
+        ctx.translate(ox, oy);
+        if (tilePattern) {
+          ctx.fillStyle = tilePattern;
+          ctx.fillRect(cam.x - viewW / 2 - 40, cam.y - viewH / 2 - 40, viewW + 80, viewH + 80);
+        } else {
+          ctx.fillStyle = "#161d1a";
+          ctx.fillRect(cam.x - viewW / 2, cam.y - viewH / 2, viewW, viewH);
+        }
+
+        // Warm ambient lantern pool under player
+        if (player) {
+          const glow = ctx.createRadialGradient(player.x, player.y, 10, player.x, player.y, 260);
+          glow.addColorStop(0, "rgba(242, 184, 75, 0.14)");
+          glow.addColorStop(0.5, "rgba(242, 184, 75, 0.04)");
+          glow.addColorStop(1, "rgba(242, 184, 75, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(player.x, player.y, 260, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Rings (Frost Nova, Level Up)
+        for (const rg of rings) {
+          const alpha = Math.max(0, rg.life / rg.maxLife);
+          ctx.strokeStyle = rg.color;
+          ctx.globalAlpha = alpha * 0.85;
+          ctx.lineWidth = 4 + (1 - alpha) * 6;
+          ctx.beginPath();
+          ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+
+        // Beams (Sunfire Lance)
+        for (const b of beams) {
+          const alpha = Math.max(0, b.life / b.maxLife);
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          ctx.rotate(Math.atan2(b.dy, b.dx));
+          ctx.globalAlpha = alpha * 0.45;
+          ctx.fillStyle = "#f2b84b";
+          ctx.fillRect(0, -b.width * 0.6, b.len, b.width * 1.2);
+          ctx.globalAlpha = alpha * 0.92;
+          ctx.fillStyle = "#fff1c2";
+          ctx.fillRect(0, -b.width * 0.24, b.len, b.width * 0.48);
+          ctx.restore();
+        }
+
+        // Gems
+        for (const g of gems) {
+          const by = Math.sin(g.bob) * 2;
+          ctx.save();
+          ctx.translate(g.x, g.y + by);
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = g.color;
+          ctx.fillRect(-g.r * 0.72, -g.r * 0.72, g.r * 1.44, g.r * 1.44);
+          ctx.fillStyle = "rgba(255,255,255,0.5)";
+          ctx.fillRect(-g.r * 0.4, -g.r * 0.4, g.r * 0.4, g.r * 0.4);
+          ctx.restore();
+        }
+
+        // Enemies
+        for (const e of enemies) {
+          // Ground shadow
+          ctx.fillStyle = "rgba(0,0,0,0.34)";
+          ctx.beginPath();
+          ctx.ellipse(e.x, e.y + e.radius * 0.85, e.radius * 0.85, e.radius * 0.35, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          const col = e.hitFlash > 0 ? "#fff7e2" : e.slowTimer > 0 ? "#77b8d4" : e.color;
+          ctx.save();
+          ctx.translate(e.x, e.y);
+
+          if (e.kind === "crawler") {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = e.hitFlash > 0 ? "#fff" : e.accent;
+            ctx.beginPath();
+            ctx.arc(-3, -2, 2, 0, Math.PI * 2);
+            ctx.arc(3, -2, 2, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (e.kind === "brute") {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.roundRect(-e.radius, -e.radius * 0.9, e.radius * 2, e.radius * 1.8, 7);
+            ctx.fill();
+            ctx.strokeStyle = e.accent;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = e.accent;
+            ctx.fillRect(-7, -5, 4, 4);
+            ctx.fillRect(3, -5, 4, 4);
+          } else if (e.kind === "wisp") {
+            ctx.fillStyle = col;
+            ctx.globalAlpha = 0.85;
+            ctx.beginPath();
+            ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = e.accent;
+            ctx.beginPath();
+            ctx.arc(0, 0, e.radius * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          } else {
+            // Dread Warden Boss
+            ctx.strokeStyle = "rgba(229, 99, 83, 0.5)";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, e.radius + 7, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = e.accent;
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // Horns
+            ctx.fillStyle = "#e8dcc4";
+            ctx.beginPath();
+            ctx.moveTo(-14, -18); ctx.lineTo(-24, -35); ctx.lineTo(-6, -24); ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(14, -18); ctx.lineTo(24, -35); ctx.lineTo(6, -24); ctx.fill();
+
+            // Eyes
+            ctx.fillStyle = "#f2b84b";
+            ctx.fillRect(-10, -4, 6, 5);
+            ctx.fillRect(4, -4, 6, 5);
+          }
+
+          ctx.restore();
+        }
+
+        // Player
+        if (player) {
+          const bob = Math.sin(player.bobPhase) * 2.2;
+          // Shadow
+          ctx.fillStyle = "rgba(0,0,0,0.4)";
+          ctx.beginPath();
+          ctx.ellipse(player.x, player.y + 13, 12, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Subtle directional chevron in tilt/facing direction
+          const ang = Math.atan2(player.dirY, player.dirX);
+          ctx.save();
+          ctx.translate(player.x + Math.cos(ang) * 22, player.y + Math.sin(ang) * 22);
+          ctx.rotate(ang);
+          ctx.fillStyle = "rgba(242, 184, 75, 0.55)";
+          ctx.beginPath();
+          ctx.moveTo(6, 0); ctx.lineTo(-3, -4); ctx.lineTo(-3, 4); ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Orbital wards
+          if (player.weapons.orbit) {
+            const lvl = player.weapons.orbit;
+            const count = 1 + Math.floor((lvl + 1) / 2);
+            const orbitR = 58 + (lvl - 1) * 7;
+            for (let i = 0; i < count; i++) {
+              const a = orbitAngle + (Math.PI * 2 * i) / count;
+              const wx = player.x + Math.cos(a) * orbitR;
+              const wy = player.y + Math.sin(a) * orbitR;
+              ctx.save();
+              ctx.translate(wx, wy);
+              ctx.rotate(a + Math.PI / 2);
+              ctx.fillStyle = "#7fd4f5";
+              ctx.beginPath();
+              ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = "#eafaff";
+              ctx.beginPath();
+              ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
+          // Hooded Ranger silhouette
+          ctx.save();
+          ctx.translate(player.x, player.y + bob);
+          if (player.invuln > 0 && Math.floor(player.invuln * 18) % 2 === 0) {
+            ctx.globalAlpha = 0.45;
+          }
+          // Cloak
+          ctx.fillStyle = "#2b423c";
+          ctx.beginPath();
+          ctx.arc(0, 2, 13, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#f2b84b";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Hood
+          ctx.fillStyle = "#f3ede0";
+          ctx.beginPath();
+          ctx.arc(0, -3, 7, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Lantern glow
+          ctx.fillStyle = "#ffd97a";
+          ctx.beginPath();
+          ctx.arc(Math.cos(ang) * 9, Math.sin(ang) * 9, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // Compact diegetic HP bar right under player
+          const hpW = 34, hpH = 4;
+          const hpPct = Math.max(0, player.hp / player.maxHp);
+          ctx.fillStyle = "rgba(10, 14, 13, 0.85)";
+          ctx.fillRect(player.x - hpW / 2, player.y + 20, hpW, hpH);
+          ctx.fillStyle = hpPct > 0.35 ? "#57d1b6" : "#e56353";
+          ctx.fillRect(player.x - hpW / 2, player.y + 20, hpW * hpPct, hpH);
+        }
+
+        // Projectiles
+        for (const p of projectiles) {
+          ctx.fillStyle = "#ffd56b";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#fff9e2";
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r * 0.48, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Lightning arcs
+        for (const a of arcs) {
+          const alpha = Math.max(0, a.life / a.maxLife);
+          ctx.strokeStyle = `rgba(255, 236, 138, ${alpha})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(a.pts[0].x, a.pts[0].y);
+          for (let i = 1; i < a.pts.length; i++) {
+            const mx = (a.pts[i - 1].x + a.pts[i].x) / 2 + (Math.random() - 0.5) * 18;
+            const my = (a.pts[i - 1].y + a.pts[i].y) / 2 + (Math.random() - 0.5) * 18;
+            ctx.lineTo(mx, my);
+            ctx.lineTo(a.pts[i].x, a.pts[i].y);
+          }
+          ctx.stroke();
+        }
+
+        // Particles
+        for (const pt of particles) {
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Floating damage numbers
+        ctx.textAlign = "center";
+        for (const ft of floatTexts) {
+          ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+          ctx.font = `${ft.big ? 800 : 700} ${ft.big ? 15 : 12}px -apple-system, BlinkMacSystemFont, sans-serif`;
+          ctx.fillStyle = "rgba(0,0,0,0.65)";
+          ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+          ctx.fillStyle = ft.color;
+          ctx.fillText(ft.text, ft.x, ft.y);
+        }
+        ctx.globalAlpha = 1;
+
+        ctx.restore(); // end world transform
+
+        // Virtual drag indicator on screen space when dragging
+        if (drag.active && state === "playing") {
+          ctx.strokeStyle = "rgba(242, 184, 75, 0.35)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(drag.startX, drag.startY, 44, 0, Math.PI * 2);
+          ctx.stroke();
+          const dx = drag.curX - drag.startX;
+          const dy = drag.curY - drag.startY;
+          const d = Math.hypot(dx, dy);
+          const clampD = Math.min(44, d);
+          const kx = drag.startX + (d > 0 ? (dx / d) * clampD : 0);
+          const ky = drag.startY + (d > 0 ? (dy / d) * clampD : 0);
+          ctx.fillStyle = "rgba(242, 184, 75, 0.55)";
+          ctx.beginPath();
+          ctx.arc(kx, ky, 14, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Subtle vignette for focus
+        const vig = ctx.createRadialGradient(
+          viewW / 2, viewH / 2, Math.min(viewW, viewH) * 0.34,
+          viewW / 2, viewH / 2, Math.max(viewW, viewH) * 0.72
+        );
+        vig.addColorStop(0, "rgba(0,0,0,0)");
+        vig.addColorStop(1, "rgba(5, 8, 7, 0.52)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, viewW, viewH);
+
+        ctx.restore();
+      }
+
+      // ---------- Transitions ----------
+      function startGame() {
+        ensureAudio();
+        if (tilt.hasReading && !tilt.calibrated) calibrateNeutral(true);
+        resetGame();
+        state = "playing";
+        startOverlay.classList.add("hidden");
+        pauseOverlay.classList.add("hidden");
+        levelUpOverlay.classList.add("hidden");
+        gameOverOverlay.classList.add("hidden");
+        hud.classList.remove("hidden");
+        lastFrame = performance.now();
+      }
+
+      function pauseGame() {
+        if (state !== "playing") return;
+        state = "paused";
+        drag.active = false;
+        pauseOverlay.classList.remove("hidden");
+        updateSensorUI();
+      }
+
+      function resumeGame() {
+        if (state !== "paused") return;
+        pauseOverlay.classList.add("hidden");
+        state = "playing";
+        lastFrame = performance.now();
+      }
+
+      function triggerGameOver() {
+        state = "gameover";
+        drag.active = false;
+        if (runTime > save.bestTime) save.bestTime = runTime;
+        if (kills > save.bestKills) save.bestKills = kills;
+        persist();
+        refreshBestUI();
+
+        goTime.textContent = formatTime(runTime);
+        goKills.textContent = String(kills);
+        goLevel.textContent = String(player.level);
+        goBest.textContent = formatTime(save.bestTime);
+        hud.classList.add("hidden");
+        bossBarWrap.classList.remove("show");
+        gameOverOverlay.classList.remove("hidden");
+      }
+
+      // ---------- Event Wiring ----------
+      btnEnableTilt.addEventListener("click", requestTiltPermission);
+      btnPauseEnableTilt.addEventListener("click", requestTiltPermission);
+      btnSetNeutralStart.addEventListener("click", () => { ensureAudio(); calibrateNeutral(false); });
+      btnPauseSetNeutral.addEventListener("click", () => { ensureAudio(); calibrateNeutral(false); });
+      btnQuickRecenter.addEventListener("click", () => { ensureAudio(); calibrateNeutral(false); });
+
+      btnStart.addEventListener("click", startGame);
+      btnPause.addEventListener("click", pauseGame);
+      btnResume.addEventListener("click", resumeGame);
+      btnRestart.addEventListener("click", startGame);
+      btnPlayAgain.addEventListener("click", startGame);
+      btnGameOverTitle.addEventListener("click", () => {
+        gameOverOverlay.classList.add("hidden");
+        startOverlay.classList.remove("hidden");
+        state = "start";
+        updateSensorUI();
+      });
+
+      btnMute.addEventListener("click", () => {
+        save.muted = !save.muted;
+        btnMute.textContent = save.muted ? "🔇" : "🔊";
+        persist();
+      });
+
+      sliderDeadzone.addEventListener("input", () => {
+        save.deadzone = Number(sliderDeadzone.value);
+        deadzoneVal.textContent = `${save.deadzone}°`;
+        updateSensorUI();
+        persist();
+      });
+      sliderMaxTilt.addEventListener("input", () => {
+        save.maxTilt = Number(sliderMaxTilt.value);
+        if (save.maxTilt <= save.deadzone + 2) {
+          save.deadzone = Math.max(1, save.maxTilt - 2);
+          sliderDeadzone.value = save.deadzone;
+          deadzoneVal.textContent = `${save.deadzone}°`;
+        }
+        maxTiltVal.textContent = `${save.maxTilt}°`;
+        updateSensorUI();
+        persist();
+      });
+      chkInvertX.addEventListener("change", () => { save.invertX = chkInvertX.checked; persist(); });
+      chkInvertY.addEventListener("change", () => { save.invertY = chkInvertY.checked; persist(); });
+
+      // ---------- Main Loop ----------
+      let lastFrame = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
+        lastFrame = now;
+
+        computeMovementInput(dt);
+        updateSpiritDots();
+
+        if (state === "playing") {
+          update(dt);
+        }
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      // Initialize ambient arena behind title screen
+      resetGame();
+      updateSensorUI();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
