@@ -1696,18 +1696,33 @@
           tilt.degX = tilt.smoothX;
           tilt.degY = tilt.smoothY;
 
-          // Wrist-flick dash detection from smoothed angular velocity
-          const flickSpeed = Math.hypot(tiltFilterX.dxPrev, tiltFilterY.dxPrev);
-          if (save.assistFlickDash && state === "playing" && flickSpeed > 110 && player && player.dashCd <= 0) {
-            const fm = Math.hypot(tiltFilterX.dxPrev, tiltFilterY.dxPrev) || 1;
-            triggerDash(tiltFilterX.dxPrev / fm, tiltFilterY.dxPrev / fm);
+          const mag = Math.hypot(tilt.smoothX, tilt.smoothY);
+
+          // Wrist-flick dash: only fire on an intentional OUTWARD snap (never when returning to neutral)
+          const dvx = tiltFilterX.dxPrev;
+          const dvy = tiltFilterY.dxPrev;
+          const flickSpeed = Math.hypot(dvx, dvy);
+          const outwardDot = dvx * tilt.smoothX + dvy * tilt.smoothY;
+          if (
+            save.assistFlickDash &&
+            state === "playing" &&
+            player &&
+            player.dashCd <= 0 &&
+            flickSpeed > 145 &&
+            mag > save.deadzone + 3 &&
+            outwardDot > 0
+          ) {
+            const fm = mag || 1;
+            triggerDash(tilt.smoothX / fm, tilt.smoothY / fm);
           }
 
-          const mag = Math.hypot(tilt.smoothX, tilt.smoothY);
           if (mag > save.deadzone) {
             const norm = Math.min(1, (mag - save.deadzone) / Math.max(1, save.maxTilt - save.deadzone));
-            // Concave curve (< 1) ramps up quickly like a thumbstick; convex (> 1) gives fine micro-control
-            const eased = Math.pow(norm, preset.curve);
+            // Smooth toe blend eliminates the abrupt step jump when leaving the deadzone with concave curves
+            const baseCurve = Math.pow(norm, preset.curve);
+            const toe = Math.min(1, norm / 0.22);
+            const smoothToe = toe * toe * (3 - 2 * toe);
+            const eased = baseCurve * smoothToe;
             tx = (tilt.smoothX / mag) * eased;
             ty = (tilt.smoothY / mag) * eased;
 
@@ -2316,25 +2331,34 @@
           player.momentum = Math.max(0, player.momentum - dt * 1.15);
         }
 
-        // Flow Slip: gentle tangential slip around nearby enemies when moving
-        if (save.assistSlip && rawMag > 0.12 && player.dashTime <= 0) {
-          let pushX = 0, pushY = 0;
+        // Flow Slip: project repulsion onto the perpendicular tangent so enemies guide you AROUND them instead of pushing you backward
+        if (save.assistSlip && rawMag > 0.14 && player.dashTime <= 0) {
+          const dirX = moveX / rawMag;
+          const dirY = moveY / rawMag;
+          const perpX = -dirY;
+          const perpY = dirX;
+          let slipSide = 0;
           for (const e of enemies) {
-            const dx = player.x - e.x;
-            const dy = player.y - e.y;
+            const dx = e.x - player.x;
+            const dy = e.y - player.y;
             const d = Math.hypot(dx, dy);
-            const slipR = player.radius + e.radius + 36;
+            const slipR = player.radius + e.radius + 42;
             if (d > 1 && d < slipR) {
-              const strength = Math.pow(1 - d / slipR, 1.35) * 0.62;
-              pushX += (dx / d) * strength;
-              pushY += (dy / d) * strength;
+              const ahead = dx * dirX + dy * dirY;
+              // Only slip around enemies that are slightly ahead of us
+              if (ahead > -e.radius * 0.4) {
+                const lateral = dx * perpX + dy * perpY;
+                const sideSign = lateral >= 0 ? -1 : 1; // steer away from enemy center
+                const prox = Math.pow(1 - d / slipR, 1.3);
+                const centerWeight = Math.max(0.25, 1 - Math.abs(lateral) / slipR);
+                slipSide += sideSign * prox * centerWeight * 0.68;
+              }
             }
           }
-          const pm = Math.hypot(pushX, pushY);
-          if (pm > 0.01) {
-            const clampP = Math.min(0.65, pm);
-            moveX += (pushX / pm) * clampP;
-            moveY += (pushY / pm) * clampP;
+          if (Math.abs(slipSide) > 0.01) {
+            const clamped = Math.max(-0.72, Math.min(0.72, slipSide));
+            moveX += perpX * clamped * rawMag;
+            moveY += perpY * clamped * rawMag;
             const nm = Math.hypot(moveX, moveY) || 1;
             const targetMag = Math.min(1, rawMag);
             moveX = (moveX / nm) * targetMag;
@@ -2350,8 +2374,13 @@
           player.vy = player.dashY * dashSpeed;
           afterimages.push({ x: player.x, y: player.y, life: 0.18, maxLife: 0.18 });
         } else {
-          player.vx = moveX * speed;
-          player.vy = moveY * speed;
+          // Subtle asymmetric glide: fast attack when leaning, silky settle when returning to neutral
+          const targetVx = moveX * speed;
+          const targetVy = moveY * speed;
+          const rate = rawMag > 0.06 ? 22 : 13;
+          const vLerp = 1 - Math.exp(-rate * dt);
+          player.vx += (targetVx - player.vx) * vLerp;
+          player.vy += (targetVy - player.vy) * vLerp;
         }
 
         player.x += player.vx * dt;
@@ -2370,14 +2399,16 @@
         const leadDist = save.assistCameraTilt ? 76 : 26;
         const targetCamX = player.x + tilt.inputX * leadDist;
         const targetCamY = player.y + tilt.inputY * leadDist;
-        const camLerp = 1 - Math.exp((save.assistCameraTilt ? -6.2 : -7) * dt);
+        const camLerp = 1 - Math.exp((save.assistCameraTilt ? -5.8 : -7) * dt);
         cam.x += (targetCamX - cam.x) * camLerp;
         cam.y += (targetCamY - cam.y) * camLerp;
 
-        const targetRoll = save.assistCameraTilt ? (tilt.inputX * 0.075) : 0; // ~±4.3°
-        const targetShiftX = save.assistCameraTilt ? (-tilt.inputX * 14) : 0;
-        const targetShiftY = save.assistCameraTilt ? (-tilt.inputY * 14) : 0;
-        const rollLerp = 1 - Math.exp(-8 * dt);
+        const velNormX = Math.max(-1, Math.min(1, player.vx / Math.max(120, speed)));
+        const velNormY = Math.max(-1, Math.min(1, player.vy / Math.max(120, speed)));
+        const targetRoll = save.assistCameraTilt ? ((tilt.inputX * 0.55 + velNormX * 0.45) * 0.082) : 0; // ~±4.7°
+        const targetShiftX = save.assistCameraTilt ? (-velNormX * 16) : 0;
+        const targetShiftY = save.assistCameraTilt ? (-velNormY * 14) : 0;
+        const rollLerp = 1 - Math.exp(-6.8 * dt);
         cam.roll += (targetRoll - cam.roll) * rollLerp;
         cam.shiftX += (targetShiftX - cam.shiftX) * rollLerp;
         cam.shiftY += (targetShiftY - cam.shiftY) * rollLerp;
