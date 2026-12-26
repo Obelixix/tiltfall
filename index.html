@@ -839,6 +839,19 @@
           <button id="btnEnableTilt" class="btn-secondary" type="button">Enable Tilt Sensor</button>
           <button id="btnSetNeutralStart" class="btn-secondary" type="button">Set Neutral Angle</button>
         </div>
+
+        <div class="slider-row">
+          <div class="slider-label"><span>Deadzone (center wobble filter)</span><span id="startDeadzoneVal">1°</span></div>
+          <input id="startSliderDeadzone" type="range" min="0" max="12" step="0.5" value="1" />
+        </div>
+        <div class="slider-row">
+          <div class="slider-label"><span>Max Tilt (angle for full speed)</span><span id="startMaxTiltVal">18°</span></div>
+          <input id="startSliderMaxTilt" type="range" min="8" max="35" step="1" value="18" />
+        </div>
+        <div class="toggle-row">
+          <label class="toggle-chip"><input id="startChkInvertX" type="checkbox" /> Invert Left / Right</label>
+          <label class="toggle-chip"><input id="startChkInvertY" type="checkbox" /> Invert Up / Down</label>
+        </div>
       </div>
 
       <button id="btnStart" class="btn-primary" type="button">Start Run</button>
@@ -877,8 +890,8 @@
         </div>
 
         <div class="slider-row">
-          <div class="slider-label"><span>Deadzone (ignore tiny wobble)</span><span id="deadzoneVal">3°</span></div>
-          <input id="sliderDeadzone" type="range" min="1" max="12" step="0.5" value="3" />
+          <div class="slider-label"><span>Deadzone (center wobble filter)</span><span id="deadzoneVal">1°</span></div>
+          <input id="sliderDeadzone" type="range" min="0" max="12" step="0.5" value="1" />
         </div>
         <div class="slider-row">
           <div class="slider-label"><span>Max Tilt (angle for full speed)</span><span id="maxTiltVal">18°</span></div>
@@ -928,7 +941,8 @@
 
       const DEG2RAD = Math.PI / 180;
       const RAD2DEG = 180 / Math.PI;
-      const STORAGE_KEY = "tiltfall_save_v1";
+      const STORAGE_KEY = "tiltfall_save_v2";
+      const LEGACY_STORAGE_KEY = "tiltfall_save_v1";
 
       // ---------- DOM ----------
       const canvas = document.getElementById("gameCanvas");
@@ -961,6 +975,12 @@
       const startDeadzone = document.getElementById("startDeadzone");
       const btnEnableTilt = document.getElementById("btnEnableTilt");
       const btnSetNeutralStart = document.getElementById("btnSetNeutralStart");
+      const startSliderDeadzone = document.getElementById("startSliderDeadzone");
+      const startSliderMaxTilt = document.getElementById("startSliderMaxTilt");
+      const startDeadzoneVal = document.getElementById("startDeadzoneVal");
+      const startMaxTiltVal = document.getElementById("startMaxTiltVal");
+      const startChkInvertX = document.getElementById("startChkInvertX");
+      const startChkInvertY = document.getElementById("startChkInvertY");
       const btnStart = document.getElementById("btnStart");
       const bestTimeText = document.getElementById("bestTimeText");
       const bestKillsText = document.getElementById("bestKillsText");
@@ -997,7 +1017,7 @@
       const save = {
         bestTime: 0,
         bestKills: 0,
-        deadzone: 3,
+        deadzone: 1,
         maxTilt: 18,
         invertX: false,
         invertY: false,
@@ -1009,6 +1029,15 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           Object.assign(save, parsed);
+        } else {
+          // Preserve high scores from v1 while applying the updated tilt defaults
+          const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+          if (legacyRaw) {
+            const legacy = JSON.parse(legacyRaw);
+            if (typeof legacy.bestTime === "number") save.bestTime = legacy.bestTime;
+            if (typeof legacy.bestKills === "number") save.bestKills = legacy.bestKills;
+            if (typeof legacy.muted === "boolean") save.muted = legacy.muted;
+          }
         }
       } catch (_) {}
 
@@ -1016,12 +1045,24 @@
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
       }
 
-      sliderDeadzone.value = save.deadzone;
-      sliderMaxTilt.value = save.maxTilt;
-      deadzoneVal.textContent = `${save.deadzone}°`;
-      maxTiltVal.textContent = `${save.maxTilt}°`;
-      chkInvertX.checked = !!save.invertX;
-      chkInvertY.checked = !!save.invertY;
+      function syncTiltControlsUI() {
+        sliderDeadzone.value = save.deadzone;
+        startSliderDeadzone.value = save.deadzone;
+        deadzoneVal.textContent = `${save.deadzone}°`;
+        startDeadzoneVal.textContent = `${save.deadzone}°`;
+
+        sliderMaxTilt.value = save.maxTilt;
+        startSliderMaxTilt.value = save.maxTilt;
+        maxTiltVal.textContent = `${save.maxTilt}°`;
+        startMaxTiltVal.textContent = `${save.maxTilt}°`;
+
+        chkInvertX.checked = !!save.invertX;
+        startChkInvertX.checked = !!save.invertX;
+        chkInvertY.checked = !!save.invertY;
+        startChkInvertY.checked = !!save.invertY;
+      }
+
+      syncTiltControlsUI();
       btnMute.textContent = save.muted ? "🔇" : "🔊";
 
       function formatTime(sec) {
@@ -1388,8 +1429,8 @@
         // 1. Compute live phone tilt relative to calibrated neutral gravity vector
         let tx = 0, ty = 0;
         if (tilt.hasReading && tilt.calibrated) {
-          // Right edge down => rawW.x negative => -dot(rawW, right0) positive (move RIGHT)
-          const sinX = -dot(tilt.rawW, tilt.right0);
+          // Tilting right moves RIGHT (+X) on device orientation sensors
+          const sinX = dot(tilt.rawW, tilt.right0);
           // Top edge tilted away/down => dot(rawW, up0) negative (move UP on screen, -Y)
           const sinY = dot(tilt.rawW, tilt.up0);
           let ax = Math.asin(Math.max(-1, Math.min(1, sinX))) * RAD2DEG;
@@ -2635,25 +2676,43 @@
         persist();
       });
 
-      sliderDeadzone.addEventListener("input", () => {
-        save.deadzone = Number(sliderDeadzone.value);
-        deadzoneVal.textContent = `${save.deadzone}°`;
-        updateSensorUI();
-        persist();
-      });
-      sliderMaxTilt.addEventListener("input", () => {
-        save.maxTilt = Number(sliderMaxTilt.value);
+      function onDeadzoneInput(val) {
+        save.deadzone = Number(val);
         if (save.maxTilt <= save.deadzone + 2) {
-          save.deadzone = Math.max(1, save.maxTilt - 2);
-          sliderDeadzone.value = save.deadzone;
-          deadzoneVal.textContent = `${save.deadzone}°`;
+          save.maxTilt = Math.min(35, Math.max(8, Math.ceil(save.deadzone + 2)));
         }
-        maxTiltVal.textContent = `${save.maxTilt}°`;
+        syncTiltControlsUI();
         updateSensorUI();
         persist();
-      });
-      chkInvertX.addEventListener("change", () => { save.invertX = chkInvertX.checked; persist(); });
-      chkInvertY.addEventListener("change", () => { save.invertY = chkInvertY.checked; persist(); });
+      }
+      function onMaxTiltInput(val) {
+        save.maxTilt = Number(val);
+        if (save.maxTilt <= save.deadzone + 2) {
+          save.deadzone = Math.max(0, save.maxTilt - 2);
+        }
+        syncTiltControlsUI();
+        updateSensorUI();
+        persist();
+      }
+      function onInvertXChange(checked) {
+        save.invertX = checked;
+        syncTiltControlsUI();
+        persist();
+      }
+      function onInvertYChange(checked) {
+        save.invertY = checked;
+        syncTiltControlsUI();
+        persist();
+      }
+
+      sliderDeadzone.addEventListener("input", () => onDeadzoneInput(sliderDeadzone.value));
+      startSliderDeadzone.addEventListener("input", () => onDeadzoneInput(startSliderDeadzone.value));
+      sliderMaxTilt.addEventListener("input", () => onMaxTiltInput(sliderMaxTilt.value));
+      startSliderMaxTilt.addEventListener("input", () => onMaxTiltInput(startSliderMaxTilt.value));
+      chkInvertX.addEventListener("change", () => onInvertXChange(chkInvertX.checked));
+      startChkInvertX.addEventListener("change", () => onInvertXChange(startChkInvertX.checked));
+      chkInvertY.addEventListener("change", () => onInvertYChange(chkInvertY.checked));
+      startChkInvertY.addEventListener("change", () => onInvertYChange(startChkInvertY.checked));
 
       // ---------- Main Loop ----------
       let lastFrame = performance.now();
