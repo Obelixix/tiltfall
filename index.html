@@ -1375,11 +1375,15 @@
         supported: typeof window.DeviceOrientationEvent !== "undefined",
         permissionGranted: false,
         hasReading: false,
+        hasAlpha: false,
         rawW: { x: 0, y: 0, z: 1 },
+        rawAlpha: 0,
         rawBeta: 0,
         rawGamma: 0,
+        rawR: null,
+        baseR: null,
         calibrated: false,
-        // Orthonormal basis tied to the calibrated resting phone angle
+        // Orthonormal basis fallback when alpha is unavailable
         baseW: { x: 0, y: 0, z: 1 },
         right0: { x: 1, y: 0, z: 0 },
         up0: { x: 0, y: 1, z: 0 },
@@ -1451,12 +1455,46 @@
         return { r, u };
       }
 
+      function eulerToMatrix(alphaDeg, betaDeg, gammaDeg) {
+        // W3C DeviceOrientation intrinsic Z-X'-Y'' rotation matrix R = Rz(a) * Rx(b) * Ry(g)
+        const a = alphaDeg * DEG2RAD;
+        const b = betaDeg * DEG2RAD;
+        const g = gammaDeg * DEG2RAD;
+        const cA = Math.cos(a), sA = Math.sin(a);
+        const cB = Math.cos(b), sB = Math.sin(b);
+        const cG = Math.cos(g), sG = Math.sin(g);
+        return [
+          cA * cG - sA * sB * sG, -cB * sA, cA * sG + cG * sA * sB,
+          cG * sA + cA * sB * sG,  cA * cB, sA * sG - cA * cG * sB,
+          -cB * sG,                sB,      cB * cG
+        ];
+      }
+
+      function relativeTiltFromMatrices(R0, R) {
+        // Compute R_rel = R0^T * R (relative rotation in the resting phone's own screen axes)
+        // We only need elements (2,0) and (2,1) of R_rel:
+        //   rel20 = col2(R0) . col0(R)  => -sin(roll) in resting phone frame
+        //   rel21 = col2(R0) . col1(R)  =>  sin(pitch) in resting phone frame
+        // This works in ANY posture — upright, flat, upside-down, or laying on your side!
+        const rel20 = R0[2] * R[0] + R0[5] * R[3] + R0[8] * R[6];
+        const rel21 = R0[2] * R[1] + R0[5] * R[4] + R0[8] * R[7];
+        const sa = getScreenAngleRad();
+        // Rotate by screen orientation so landscape/upside-down stay aligned with display axes
+        const rx = rel20 * Math.cos(sa) - rel21 * Math.sin(sa);
+        const ry = rel20 * Math.sin(sa) + rel21 * Math.cos(sa);
+        return {
+          sinX: Math.max(-1, Math.min(1, rx)),
+          sinY: Math.max(-1, Math.min(1, ry))
+        };
+      }
+
       function calibrateNeutral(silent = false) {
         if (!tilt.hasReading) {
           if (!silent) showToast("No tilt reading yet — tap Enable Tilt on phone");
           return false;
         }
         tilt.baseW = { ...tilt.rawW };
+        tilt.baseR = tilt.rawR ? tilt.rawR.slice() : null;
         const basis = buildCalibratedBasis(tilt.baseW);
         tilt.right0 = basis.r;
         tilt.up0 = basis.u;
@@ -1482,6 +1520,14 @@
         tilt.rawBeta = e.beta;
         tilt.rawGamma = e.gamma;
         tilt.rawW = deviceAnglesToUpVector(e.beta, e.gamma);
+        if (typeof e.alpha === "number" && !Number.isNaN(e.alpha)) {
+          tilt.hasAlpha = true;
+          tilt.rawAlpha = e.alpha;
+          tilt.rawR = eulerToMatrix(e.alpha, e.beta, e.gamma);
+        } else {
+          tilt.hasAlpha = false;
+          tilt.rawR = null;
+        }
         if (!tilt.hasReading) {
           tilt.hasReading = true;
           tilt.permissionGranted = true;
@@ -1676,14 +1722,21 @@
       window.addEventListener("pointercancel", endDrag);
 
       function computeMovementInput(dt) {
-        // 1. Compute live phone tilt relative to calibrated neutral gravity vector
+        // 1. Compute live phone tilt relative to calibrated neutral 3D orientation
         let tx = 0, ty = 0;
         if (tilt.hasReading && tilt.calibrated) {
           const preset = TILT_PRESETS[save.preset] || TILT_PRESETS.snappy;
-          // Tilting right moves RIGHT (+X) on device orientation sensors
-          const sinX = dot(tilt.rawW, tilt.right0);
-          // Top edge tilted away/down => dot(rawW, up0) negative (move UP on screen, -Y)
-          const sinY = dot(tilt.rawW, tilt.up0);
+          let sinX, sinY;
+          if (tilt.baseR && tilt.rawR) {
+            // Full 3D relative rotation R0^T * R: works in ANY posture (including laying on your side!)
+            const rel = relativeTiltFromMatrices(tilt.baseR, tilt.rawR);
+            sinX = rel.sinX;
+            sinY = rel.sinY;
+          } else {
+            // Fallback when alpha is unavailable
+            sinX = dot(tilt.rawW, tilt.right0);
+            sinY = dot(tilt.rawW, tilt.up0);
+          }
           let ax = Math.asin(Math.max(-1, Math.min(1, sinX))) * RAD2DEG;
           // Pitch (forward/back) is less agile than roll for the wrist; boost slightly
           let ay = Math.asin(Math.max(-1, Math.min(1, sinY))) * RAD2DEG * preset.pitchBoost;
