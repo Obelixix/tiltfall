@@ -632,6 +632,33 @@
       height: 15px;
     }
 
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .preset-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      border-radius: 10px;
+      padding: 8px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+    .preset-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+    .preset-btn.active {
+      background: rgba(242, 184, 75, 0.18);
+      border-color: rgba(242, 184, 75, 0.65);
+      color: var(--amber);
+    }
+
     /* Level-up cards */
     .levelup-title {
       margin: 0;
@@ -840,13 +867,19 @@
           <button id="btnSetNeutralStart" class="btn-secondary" type="button">Set Neutral Angle</button>
         </div>
 
+        <div class="preset-row" role="group" aria-label="Tilt feel preset">
+          <button type="button" class="preset-btn active" data-preset="snappy">⚡ Snappy</button>
+          <button type="button" class="preset-btn" data-preset="balanced">◎ Balanced</button>
+          <button type="button" class="preset-btn" data-preset="precise">◌ Precise</button>
+        </div>
+
         <div class="slider-row">
-          <div class="slider-label"><span>Deadzone (center wobble filter)</span><span id="startDeadzoneVal">1°</span></div>
-          <input id="startSliderDeadzone" type="range" min="0" max="12" step="0.5" value="1" />
+          <div class="slider-label"><span>Deadzone (center wobble filter)</span><span id="startDeadzoneVal">0.8°</span></div>
+          <input id="startSliderDeadzone" type="range" min="0" max="10" step="0.2" value="0.8" />
         </div>
         <div class="slider-row">
-          <div class="slider-label"><span>Max Tilt (angle for full speed)</span><span id="startMaxTiltVal">18°</span></div>
-          <input id="startSliderMaxTilt" type="range" min="8" max="35" step="1" value="18" />
+          <div class="slider-label"><span>Max Tilt (angle for full speed)</span><span id="startMaxTiltVal">11°</span></div>
+          <input id="startSliderMaxTilt" type="range" min="5" max="32" step="0.5" value="11" />
         </div>
         <div class="toggle-row">
           <label class="toggle-chip"><input id="startChkInvertX" type="checkbox" /> Invert Left / Right</label>
@@ -889,13 +922,19 @@
           <button id="btnPauseSetNeutral" class="btn-secondary" type="button">Set Current Angle</button>
         </div>
 
+        <div class="preset-row" role="group" aria-label="Tilt feel preset">
+          <button type="button" class="preset-btn active" data-preset="snappy">⚡ Snappy</button>
+          <button type="button" class="preset-btn" data-preset="balanced">◎ Balanced</button>
+          <button type="button" class="preset-btn" data-preset="precise">◌ Precise</button>
+        </div>
+
         <div class="slider-row">
-          <div class="slider-label"><span>Deadzone (center wobble filter)</span><span id="deadzoneVal">1°</span></div>
-          <input id="sliderDeadzone" type="range" min="0" max="12" step="0.5" value="1" />
+          <div class="slider-label"><span>Deadzone (center wobble filter)</span><span id="deadzoneVal">0.8°</span></div>
+          <input id="sliderDeadzone" type="range" min="0" max="10" step="0.2" value="0.8" />
         </div>
         <div class="slider-row">
-          <div class="slider-label"><span>Max Tilt (angle for full speed)</span><span id="maxTiltVal">18°</span></div>
-          <input id="sliderMaxTilt" type="range" min="8" max="35" step="1" value="18" />
+          <div class="slider-label"><span>Max Tilt (angle for full speed)</span><span id="maxTiltVal">11°</span></div>
+          <input id="sliderMaxTilt" type="range" min="5" max="32" step="0.5" value="11" />
         </div>
         <div class="toggle-row">
           <label class="toggle-chip"><input id="chkInvertX" type="checkbox" /> Invert Left / Right</label>
@@ -941,8 +980,8 @@
 
       const DEG2RAD = Math.PI / 180;
       const RAD2DEG = 180 / Math.PI;
-      const STORAGE_KEY = "tiltfall_save_v2";
-      const LEGACY_STORAGE_KEY = "tiltfall_save_v1";
+      const STORAGE_KEY = "tiltfall_save_v3";
+      const LEGACY_STORAGE_KEY = "tiltfall_save_v2";
 
       // ---------- DOM ----------
       const canvas = document.getElementById("gameCanvas");
@@ -1013,12 +1052,68 @@
       const btnPlayAgain = document.getElementById("btnPlayAgain");
       const btnGameOverTitle = document.getElementById("btnGameOverTitle");
 
+      // ---------- Tilt Feel Presets & One Euro Filter ----------
+      const TILT_PRESETS = {
+        snappy: {
+          deadzone: 0.8, maxTilt: 11, curve: 0.72,
+          minCutoff: 1.8, beta: 0.38, pitchBoost: 1.25
+        },
+        balanced: {
+          deadzone: 1.5, maxTilt: 15, curve: 1.0,
+          minCutoff: 1.4, beta: 0.24, pitchBoost: 1.15
+        },
+        precise: {
+          deadzone: 2.0, maxTilt: 22, curve: 1.35,
+          minCutoff: 1.1, beta: 0.14, pitchBoost: 1.1
+        }
+      };
+
+      class OneEuroFilter {
+        constructor(minCutoff = 1.8, beta = 0.38, dCutoff = 1.0) {
+          this.minCutoff = minCutoff;
+          this.beta = beta;
+          this.dCutoff = dCutoff;
+          this.xPrev = null;
+          this.dxPrev = 0;
+        }
+        configure(minCutoff, beta) {
+          this.minCutoff = minCutoff;
+          this.beta = beta;
+        }
+        reset(val = null) {
+          this.xPrev = val;
+          this.dxPrev = 0;
+        }
+        alpha(cutoff, dt) {
+          const tau = 1 / (2 * Math.PI * cutoff);
+          return 1 / (1 + tau / dt);
+        }
+        filter(x, dt) {
+          if (this.xPrev === null) {
+            this.xPrev = x;
+            this.dxPrev = 0;
+            return x;
+          }
+          const safeDt = Math.max(0.001, dt);
+          const dx = (x - this.xPrev) / safeDt;
+          const edx = this.dxPrev + (dx - this.dxPrev) * this.alpha(this.dCutoff, safeDt);
+          this.dxPrev = edx;
+          const cutoff = this.minCutoff + this.beta * Math.abs(edx);
+          const out = this.xPrev + (x - this.xPrev) * this.alpha(cutoff, safeDt);
+          this.xPrev = out;
+          return out;
+        }
+      }
+
+      const presetButtons = Array.from(document.querySelectorAll(".preset-btn"));
+
       // ---------- Persistent Settings / High Scores ----------
       const save = {
         bestTime: 0,
         bestKills: 0,
-        deadzone: 1,
-        maxTilt: 18,
+        preset: "snappy",
+        deadzone: TILT_PRESETS.snappy.deadzone,
+        maxTilt: TILT_PRESETS.snappy.maxTilt,
         invertX: false,
         invertY: false,
         muted: false
@@ -1030,22 +1125,37 @@
           const parsed = JSON.parse(raw);
           Object.assign(save, parsed);
         } else {
-          // Preserve high scores from v1 while applying the updated tilt defaults
-          const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+          // Preserve high scores, mute, and invert toggles from v2 or v1
+          const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY) || localStorage.getItem("tiltfall_save_v1");
           if (legacyRaw) {
             const legacy = JSON.parse(legacyRaw);
             if (typeof legacy.bestTime === "number") save.bestTime = legacy.bestTime;
             if (typeof legacy.bestKills === "number") save.bestKills = legacy.bestKills;
             if (typeof legacy.muted === "boolean") save.muted = legacy.muted;
+            if (typeof legacy.invertX === "boolean") save.invertX = legacy.invertX;
+            if (typeof legacy.invertY === "boolean") save.invertY = legacy.invertY;
           }
         }
       } catch (_) {}
+
+      if (!TILT_PRESETS[save.preset]) save.preset = "snappy";
 
       function persist() {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {}
       }
 
+      const tiltFilterX = new OneEuroFilter(TILT_PRESETS[save.preset].minCutoff, TILT_PRESETS[save.preset].beta);
+      const tiltFilterY = new OneEuroFilter(TILT_PRESETS[save.preset].minCutoff, TILT_PRESETS[save.preset].beta);
+
       function syncTiltControlsUI() {
+        const p = TILT_PRESETS[save.preset] || TILT_PRESETS.snappy;
+        tiltFilterX.configure(p.minCutoff, p.beta);
+        tiltFilterY.configure(p.minCutoff, p.beta);
+
+        presetButtons.forEach(btn => {
+          btn.classList.toggle("active", btn.dataset.preset === save.preset);
+        });
+
         sliderDeadzone.value = save.deadzone;
         startSliderDeadzone.value = save.deadzone;
         deadzoneVal.textContent = `${save.deadzone}°`;
@@ -1250,9 +1360,13 @@
         tilt.degY = 0;
         tilt.smoothX = 0;
         tilt.smoothY = 0;
+        tiltFilterX.reset(0);
+        tiltFilterY.reset(0);
+        tilt.wasFullTilt = false;
         btnQuickRecenter.classList.remove("pulse");
         void btnQuickRecenter.offsetWidth;
         btnQuickRecenter.classList.add("pulse");
+        if (!silent && navigator.vibrate) navigator.vibrate(12);
         updateSensorUI();
         if (!silent) showToast("Neutral angle set!");
         return true;
@@ -1429,28 +1543,38 @@
         // 1. Compute live phone tilt relative to calibrated neutral gravity vector
         let tx = 0, ty = 0;
         if (tilt.hasReading && tilt.calibrated) {
+          const preset = TILT_PRESETS[save.preset] || TILT_PRESETS.snappy;
           // Tilting right moves RIGHT (+X) on device orientation sensors
           const sinX = dot(tilt.rawW, tilt.right0);
           // Top edge tilted away/down => dot(rawW, up0) negative (move UP on screen, -Y)
           const sinY = dot(tilt.rawW, tilt.up0);
           let ax = Math.asin(Math.max(-1, Math.min(1, sinX))) * RAD2DEG;
-          let ay = Math.asin(Math.max(-1, Math.min(1, sinY))) * RAD2DEG;
+          // Pitch (forward/back) is less agile than roll for the wrist; boost slightly
+          let ay = Math.asin(Math.max(-1, Math.min(1, sinY))) * RAD2DEG * preset.pitchBoost;
           if (save.invertX) ax = -ax;
           if (save.invertY) ay = -ay;
 
-          // Smooth EMA to eliminate hand tremor
-          const alpha = 1 - Math.exp(-16 * dt);
-          tilt.smoothX += (ax - tilt.smoothX) * alpha;
-          tilt.smoothY += (ay - tilt.smoothY) * alpha;
+          // Adaptive One Euro Filter: calm when holding still, near-zero lag on quick snaps
+          tilt.smoothX = tiltFilterX.filter(ax, dt);
+          tilt.smoothY = tiltFilterY.filter(ay, dt);
           tilt.degX = tilt.smoothX;
           tilt.degY = tilt.smoothY;
 
           const mag = Math.hypot(tilt.smoothX, tilt.smoothY);
           if (mag > save.deadzone) {
             const norm = Math.min(1, (mag - save.deadzone) / Math.max(1, save.maxTilt - save.deadzone));
-            const eased = Math.pow(norm, 1.05);
+            // Concave curve (< 1) ramps up quickly like a thumbstick; convex (> 1) gives fine micro-control
+            const eased = Math.pow(norm, preset.curve);
             tx = (tilt.smoothX / mag) * eased;
             ty = (tilt.smoothY / mag) * eased;
+
+            const atRim = norm >= 0.99;
+            if (atRim && !tilt.wasFullTilt && state === "playing" && navigator.vibrate) {
+              navigator.vibrate(6);
+            }
+            tilt.wasFullTilt = atRim;
+          } else {
+            tilt.wasFullTilt = false;
           }
         }
 
@@ -2449,12 +2573,32 @@
           ctx.ellipse(player.x, player.y + 13, 12, 5, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Subtle directional chevron in tilt/facing direction
+          // Diegetic tilt-rim ring & directional throttle arc around player
           const ang = Math.atan2(player.dirY, player.dirX);
+          const inputMag = Math.min(1, Math.hypot(tilt.inputX, tilt.inputY));
+          if (inputMag > 0.04) {
+            ctx.save();
+            ctx.strokeStyle = "rgba(243, 237, 224, 0.14)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, 24, 0, Math.PI * 2);
+            ctx.stroke();
+
+            const arcSpread = 0.28 + inputMag * 0.62;
+            ctx.strokeStyle = inputMag >= 0.96 ? "rgba(242, 184, 75, 0.92)" : "rgba(87, 209, 182, 0.72)";
+            ctx.lineWidth = 2.5 + inputMag * 1.2;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, 24, ang - arcSpread, ang + arcSpread);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Directional chevron in tilt/facing direction
           ctx.save();
-          ctx.translate(player.x + Math.cos(ang) * 22, player.y + Math.sin(ang) * 22);
+          ctx.translate(player.x + Math.cos(ang) * (24 + inputMag * 5), player.y + Math.sin(ang) * (24 + inputMag * 5));
           ctx.rotate(ang);
-          ctx.fillStyle = "rgba(242, 184, 75, 0.55)";
+          ctx.fillStyle = inputMag >= 0.96 ? "rgba(242, 184, 75, 0.95)" : "rgba(242, 184, 75, 0.58)";
           ctx.beginPath();
           ctx.moveTo(6, 0); ctx.lineTo(-3, -4); ctx.lineTo(-3, 4); ctx.closePath();
           ctx.fill();
@@ -2676,10 +2820,29 @@
         persist();
       });
 
+      function applyTiltPreset(key) {
+        const p = TILT_PRESETS[key];
+        if (!p) return;
+        save.preset = key;
+        save.deadzone = p.deadzone;
+        save.maxTilt = p.maxTilt;
+        tiltFilterX.reset(tilt.smoothX);
+        tiltFilterY.reset(tilt.smoothY);
+        syncTiltControlsUI();
+        updateSensorUI();
+        persist();
+      }
+      presetButtons.forEach(btn => {
+        btn.addEventListener("click", () => {
+          ensureAudio();
+          applyTiltPreset(btn.dataset.preset);
+        });
+      });
+
       function onDeadzoneInput(val) {
         save.deadzone = Number(val);
         if (save.maxTilt <= save.deadzone + 2) {
-          save.maxTilt = Math.min(35, Math.max(8, Math.ceil(save.deadzone + 2)));
+          save.maxTilt = Math.min(32, Math.max(5, Math.ceil(save.deadzone + 2)));
         }
         syncTiltControlsUI();
         updateSensorUI();
@@ -2688,7 +2851,7 @@
       function onMaxTiltInput(val) {
         save.maxTilt = Number(val);
         if (save.maxTilt <= save.deadzone + 2) {
-          save.deadzone = Math.max(0, save.maxTilt - 2);
+          save.deadzone = Math.max(0, Number((save.maxTilt - 2).toFixed(1)));
         }
         syncTiltControlsUI();
         updateSensorUI();
