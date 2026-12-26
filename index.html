@@ -659,6 +659,58 @@
       color: var(--amber);
     }
 
+    .assist-section {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .assist-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--teal);
+    }
+    .assist-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .assist-chip {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 9px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+    }
+    .assist-chip input {
+      accent-color: var(--teal);
+      width: 14px;
+      height: 14px;
+      margin: 0;
+      flex-shrink: 0;
+    }
+    .assist-chip:has(input:checked) {
+      border-color: rgba(87, 209, 182, 0.48);
+      background: rgba(87, 209, 182, 0.1);
+      color: var(--text);
+    }
+    .assist-chip.wide {
+      grid-column: span 2;
+    }
+
     /* Level-up cards */
     .levelup-title {
       margin: 0;
@@ -885,6 +937,22 @@
           <label class="toggle-chip"><input id="startChkInvertX" type="checkbox" /> Invert Left / Right</label>
           <label class="toggle-chip"><input id="startChkInvertY" type="checkbox" /> Invert Up / Down</label>
         </div>
+
+        <div class="assist-section">
+          <div class="assist-header">
+            <span>Tilt Assist Lab</span>
+            <span style="color: var(--muted); font-weight: 600; text-transform: none; letter-spacing: 0;">Toggle to test</span>
+          </div>
+          <div class="assist-grid">
+            <label class="assist-chip" title="Curves you gently around enemies instead of snagging"><input type="checkbox" data-assist="assistSlip" checked /> Flow Slip</label>
+            <label class="assist-chip" title="Smaller hurtbox + XP spark on near misses"><input type="checkbox" data-assist="assistGraze" checked /> Graze Shield</label>
+            <label class="assist-chip" title="+38% XP gem magnet radius"><input type="checkbox" data-assist="assistMagnet" checked /> Gem Vacuum</label>
+            <label class="assist-chip" title="Sustained lean boosts speed &amp; fire rate"><input type="checkbox" data-assist="assistMomentum" checked /> Momentum</label>
+            <label class="assist-chip" title="Quick wrist flick (or Space) dashes"><input type="checkbox" data-assist="assistFlickDash" checked /> Flick Dash</label>
+            <label class="assist-chip" title="Shake phone (or Q) for panic shockwave"><input type="checkbox" data-assist="assistShakeNova" checked /> Shake Nova</label>
+            <label class="assist-chip wide" title="Screen rolls, shifts, and slides with your phone tilt"><input type="checkbox" data-assist="assistCameraTilt" checked /> Board Tilt (Screen moves &amp; leans with phone)</label>
+          </div>
+        </div>
       </div>
 
       <button id="btnStart" class="btn-primary" type="button">Start Run</button>
@@ -939,6 +1007,22 @@
         <div class="toggle-row">
           <label class="toggle-chip"><input id="chkInvertX" type="checkbox" /> Invert Left / Right</label>
           <label class="toggle-chip"><input id="chkInvertY" type="checkbox" /> Invert Up / Down</label>
+        </div>
+
+        <div class="assist-section">
+          <div class="assist-header">
+            <span>Tilt Assist Lab</span>
+            <span style="color: var(--muted); font-weight: 600; text-transform: none; letter-spacing: 0;">Toggle to test</span>
+          </div>
+          <div class="assist-grid">
+            <label class="assist-chip" title="Curves you gently around enemies instead of snagging"><input type="checkbox" data-assist="assistSlip" checked /> Flow Slip</label>
+            <label class="assist-chip" title="Smaller hurtbox + XP spark on near misses"><input type="checkbox" data-assist="assistGraze" checked /> Graze Shield</label>
+            <label class="assist-chip" title="+38% XP gem magnet radius"><input type="checkbox" data-assist="assistMagnet" checked /> Gem Vacuum</label>
+            <label class="assist-chip" title="Sustained lean boosts speed &amp; fire rate"><input type="checkbox" data-assist="assistMomentum" checked /> Momentum</label>
+            <label class="assist-chip" title="Quick wrist flick (or Space) dashes"><input type="checkbox" data-assist="assistFlickDash" checked /> Flick Dash</label>
+            <label class="assist-chip" title="Shake phone (or Q) for panic shockwave"><input type="checkbox" data-assist="assistShakeNova" checked /> Shake Nova</label>
+            <label class="assist-chip wide" title="Screen rolls, shifts, and slides with your phone tilt"><input type="checkbox" data-assist="assistCameraTilt" checked /> Board Tilt (Screen moves &amp; leans with phone)</label>
+          </div>
         </div>
       </div>
 
@@ -1106,6 +1190,7 @@
       }
 
       const presetButtons = Array.from(document.querySelectorAll(".preset-btn"));
+      const assistCheckboxes = Array.from(document.querySelectorAll("input[data-assist]"));
 
       // ---------- Persistent Settings / High Scores ----------
       const save = {
@@ -1116,7 +1201,14 @@
         maxTilt: TILT_PRESETS.snappy.maxTilt,
         invertX: false,
         invertY: false,
-        muted: false
+        muted: false,
+        assistSlip: true,
+        assistGraze: true,
+        assistMagnet: true,
+        assistMomentum: true,
+        assistFlickDash: true,
+        assistShakeNova: true,
+        assistCameraTilt: true
       };
 
       try {
@@ -1156,6 +1248,11 @@
           btn.classList.toggle("active", btn.dataset.preset === save.preset);
         });
 
+        assistCheckboxes.forEach(chk => {
+          const key = chk.dataset.assist;
+          chk.checked = !!save[key];
+        });
+
         sliderDeadzone.value = save.deadzone;
         startSliderDeadzone.value = save.deadzone;
         deadzoneVal.textContent = `${save.deadzone}°`;
@@ -1171,6 +1268,14 @@
         chkInvertY.checked = !!save.invertY;
         startChkInvertY.checked = !!save.invertY;
       }
+
+      assistCheckboxes.forEach(chk => {
+        chk.addEventListener("change", () => {
+          save[chk.dataset.assist] = chk.checked;
+          syncTiltControlsUI();
+          persist();
+        });
+      });
 
       syncTiltControlsUI();
       btnMute.textContent = save.muted ? "🔇" : "🔊";
@@ -1403,6 +1508,8 @@
           }
           window.removeEventListener("deviceorientation", onDeviceOrientation);
           window.addEventListener("deviceorientation", onDeviceOrientation, true);
+          window.removeEventListener("devicemotion", onDeviceMotion);
+          window.addEventListener("devicemotion", onDeviceMotion, true);
           tilt.permissionGranted = true;
           showToast("Tilt sensor enabled!");
           setTimeout(() => {
@@ -1418,10 +1525,35 @@
         }
       }
 
+      // Shake-to-Nova detector (requires 2 crisp acceleration spikes within 0.42s)
+      let lastShakePeak = 0;
+      let shakeCount = 0;
+      function onDeviceMotion(e) {
+        if (!save.assistShakeNova || state !== "playing") return;
+        const acc = e.acceleration && e.acceleration.x !== null
+          ? e.acceleration
+          : e.accelerationIncludingGravity;
+        if (!acc || acc.x === null) return;
+        const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
+        const thresh = (e.acceleration && e.acceleration.x !== null) ? 16 : 25;
+        if (mag > thresh) {
+          const now = performance.now();
+          if (now - lastShakePeak > 110) {
+            shakeCount = (now - lastShakePeak < 420) ? shakeCount + 1 : 1;
+            lastShakePeak = now;
+            if (shakeCount >= 2) {
+              shakeCount = 0;
+              triggerShakeNova();
+            }
+          }
+        }
+      }
+
       // Auto-attach on Android/non-permission browsers so readings work right away
       if (typeof window.DeviceOrientationEvent !== "undefined" &&
           typeof DeviceOrientationEvent.requestPermission !== "function") {
         window.addEventListener("deviceorientation", onDeviceOrientation, true);
+        window.addEventListener("devicemotion", onDeviceMotion, true);
       }
 
       window.addEventListener("orientationchange", () => {
@@ -1510,6 +1642,10 @@
           else if (state === "paused") resumeGame();
         } else if (k === "r" && state === "playing") {
           calibrateNeutral(false);
+        } else if ((k === " " || k === "shift") && state === "playing" && save.assistFlickDash) {
+          triggerDash(player.dirX, player.dirY);
+        } else if (k === "q" && state === "playing" && save.assistShakeNova) {
+          triggerShakeNova();
         }
       });
       window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
@@ -1559,6 +1695,13 @@
           tilt.smoothY = tiltFilterY.filter(ay, dt);
           tilt.degX = tilt.smoothX;
           tilt.degY = tilt.smoothY;
+
+          // Wrist-flick dash detection from smoothed angular velocity
+          const flickSpeed = Math.hypot(tiltFilterX.dxPrev, tiltFilterY.dxPrev);
+          if (save.assistFlickDash && state === "playing" && flickSpeed > 110 && player && player.dashCd <= 0) {
+            const fm = Math.hypot(tiltFilterX.dxPrev, tiltFilterY.dxPrev) || 1;
+            triggerDash(tiltFilterX.dxPrev / fm, tiltFilterY.dxPrev / fm);
+          }
 
           const mag = Math.hypot(tilt.smoothX, tilt.smoothY);
           if (mag > save.deadzone) {
@@ -1788,6 +1931,13 @@
           invuln: 0,
           bobPhase: 0,
           baseSpeed: 195,
+          momentum: 0,
+          grazeBoost: 0,
+          dashTime: 0,
+          dashCd: 0,
+          dashX: 1,
+          dashY: 0,
+          shakeNovaCd: 0,
           weapons: { lantern: 1 },
           passives: {}
         };
@@ -1801,7 +1951,16 @@
         rings = [];
         beams = [];
         arcs = [];
-        cam = { x: 0, y: 0 };
+        afterimages = [];
+        cam = { x: 0, y: 0, roll: 0, shiftX: 0, shiftY: 0 };
+
+        parallaxDust = Array.from({ length: 34 }, () => ({
+          x: Math.random() * 1600 - 800,
+          y: Math.random() * 1200 - 600,
+          r: 1 + Math.random() * 2.2,
+          depth: 0.25 + Math.random() * 0.55,
+          alpha: 0.14 + Math.random() * 0.24
+        }));
 
         // Seed a couple of immediate enemies so the world feels alive
         for (let i = 0; i < 6; i++) spawnEnemy("crawler");
@@ -1809,13 +1968,58 @@
         updateHUD();
       }
 
+      let afterimages = [];
+      let parallaxDust = [];
+
+      function triggerDash(dx, dy) {
+        if (!player || state !== "playing" || player.dashCd > 0) return;
+        const len = Math.hypot(dx, dy) || 1;
+        player.dashX = dx / len;
+        player.dashY = dy / len;
+        player.dashTime = 0.22;
+        player.dashCd = 2.8;
+        player.invuln = Math.max(player.invuln, 0.28);
+        shake = Math.max(shake, 4);
+        playTone(640, 0.14, "triangle", 0.05, 220);
+        if (navigator.vibrate) navigator.vibrate(14);
+        rings.push({ x: player.x, y: player.y, r: 10, maxR: 58, life: 0.24, maxLife: 0.24, color: "#57d1b6" });
+        addParticles(player.x, player.y, "#57d1b6", 10, 150);
+        showToast("Flick Dash!");
+      }
+
+      function triggerShakeNova() {
+        if (!player || state !== "playing" || player.shakeNovaCd > 0) return;
+        player.shakeNovaCd = 9.0;
+        player.invuln = Math.max(player.invuln, 0.55);
+        shake = 10;
+        playTone(220, 0.34, "sawtooth", 0.065, 85);
+        if (navigator.vibrate) navigator.vibrate([20, 30, 20]);
+        const novaR = 230;
+        rings.push({ x: player.x, y: player.y, r: 16, maxR: novaR, life: 0.42, maxLife: 0.42, color: "#f2b84b" });
+        addParticles(player.x, player.y, "#f2b84b", 22, 230);
+        const dmg = 26 * getDamageMult();
+        for (const e of enemies) {
+          const d = Math.hypot(e.x - player.x, e.y - player.y);
+          if (d <= novaR + e.radius) {
+            const nx = (e.x - player.x) / (d || 1);
+            const ny = (e.y - player.y) / (d || 1);
+            damageEnemy(e, dmg, nx, ny, 310, "#f2b84b");
+          }
+        }
+        showToast("Shake Nova!");
+      }
+
       function getMoveSpeed() {
         const lvl = player.passives.boots || 0;
-        return player.baseSpeed * (1 + lvl * 0.14);
+        let spd = player.baseSpeed * (1 + lvl * 0.14);
+        if (save.assistMomentum && player.momentum > 0) spd *= (1 + player.momentum * 0.18);
+        if (save.assistGraze && player.grazeBoost > 0) spd *= 1.16;
+        return spd;
       }
       function getPickupRadius() {
         const lvl = player.passives.magnet || 0;
-        return 76 * (1 + lvl * 0.35);
+        const base = 76 * (1 + lvl * 0.35);
+        return save.assistMagnet ? base * 1.38 : base;
       }
       function getDamageMult() {
         const lvl = player.passives.warhorn || 0;
@@ -1823,7 +2027,9 @@
       }
       function getCooldownMult() {
         const lvl = player.passives.haste || 0;
-        return Math.pow(0.88, lvl);
+        let mult = Math.pow(0.88, lvl);
+        if (save.assistMomentum && player.momentum > 0) mult *= (1 - player.momentum * 0.18);
+        return mult;
       }
 
       function renderWeaponBar() {
@@ -2092,30 +2298,89 @@
         const dmgMult = getDamageMult();
         const cdMult = getCooldownMult();
 
+        // Cooldowns & timers
+        if (player.dashCd > 0) player.dashCd = Math.max(0, player.dashCd - dt);
+        if (player.shakeNovaCd > 0) player.shakeNovaCd = Math.max(0, player.shakeNovaCd - dt);
+        if (player.grazeBoost > 0) player.grazeBoost = Math.max(0, player.grazeBoost - dt);
+        if (player.invuln > 0) player.invuln -= dt;
+
         // Player movement from tilt / keys / drag
+        const rawMag = Math.hypot(tilt.inputX, tilt.inputY);
+        let moveX = tilt.inputX;
+        let moveY = tilt.inputY;
+
+        // Momentum Carve: holding a confident lean builds flow aura (+speed & +fire rate)
+        if (save.assistMomentum && rawMag >= 0.58) {
+          player.momentum = Math.min(1, player.momentum + dt * 0.72);
+        } else {
+          player.momentum = Math.max(0, player.momentum - dt * 1.15);
+        }
+
+        // Flow Slip: gentle tangential slip around nearby enemies when moving
+        if (save.assistSlip && rawMag > 0.12 && player.dashTime <= 0) {
+          let pushX = 0, pushY = 0;
+          for (const e of enemies) {
+            const dx = player.x - e.x;
+            const dy = player.y - e.y;
+            const d = Math.hypot(dx, dy);
+            const slipR = player.radius + e.radius + 36;
+            if (d > 1 && d < slipR) {
+              const strength = Math.pow(1 - d / slipR, 1.35) * 0.62;
+              pushX += (dx / d) * strength;
+              pushY += (dy / d) * strength;
+            }
+          }
+          const pm = Math.hypot(pushX, pushY);
+          if (pm > 0.01) {
+            const clampP = Math.min(0.65, pm);
+            moveX += (pushX / pm) * clampP;
+            moveY += (pushY / pm) * clampP;
+            const nm = Math.hypot(moveX, moveY) || 1;
+            const targetMag = Math.min(1, rawMag);
+            moveX = (moveX / nm) * targetMag;
+            moveY = (moveY / nm) * targetMag;
+          }
+        }
+
         const speed = getMoveSpeed();
-        player.vx = tilt.inputX * speed;
-        player.vy = tilt.inputY * speed;
+        if (player.dashTime > 0) {
+          player.dashTime = Math.max(0, player.dashTime - dt);
+          const dashSpeed = speed * 3.05;
+          player.vx = player.dashX * dashSpeed;
+          player.vy = player.dashY * dashSpeed;
+          afterimages.push({ x: player.x, y: player.y, life: 0.18, maxLife: 0.18 });
+        } else {
+          player.vx = moveX * speed;
+          player.vy = moveY * speed;
+        }
+
         player.x += player.vx * dt;
         player.y += player.vy * dt;
 
-        const moveMag = Math.hypot(tilt.inputX, tilt.inputY);
+        const moveMag = Math.hypot(moveX, moveY);
         if (moveMag > 0.08) {
-          player.dirX = tilt.inputX / moveMag;
-          player.dirY = tilt.inputY / moveMag;
+          player.dirX = moveX / moveMag;
+          player.dirY = moveY / moveMag;
           player.bobPhase += dt * (7 + moveMag * 7);
         } else {
           player.bobPhase += dt * 1.8;
         }
 
-        if (player.invuln > 0) player.invuln -= dt;
-
-        // Smooth camera follow with subtle look-ahead in tilt direction
-        const targetCamX = player.x + tilt.inputX * 26;
-        const targetCamY = player.y + tilt.inputY * 26;
-        const camLerp = 1 - Math.exp(-7 * dt);
+        // Smooth camera follow + Board Tilt look-ahead & subtle diorama roll
+        const leadDist = save.assistCameraTilt ? 76 : 26;
+        const targetCamX = player.x + tilt.inputX * leadDist;
+        const targetCamY = player.y + tilt.inputY * leadDist;
+        const camLerp = 1 - Math.exp((save.assistCameraTilt ? -6.2 : -7) * dt);
         cam.x += (targetCamX - cam.x) * camLerp;
         cam.y += (targetCamY - cam.y) * camLerp;
+
+        const targetRoll = save.assistCameraTilt ? (tilt.inputX * 0.075) : 0; // ~±4.3°
+        const targetShiftX = save.assistCameraTilt ? (-tilt.inputX * 14) : 0;
+        const targetShiftY = save.assistCameraTilt ? (-tilt.inputY * 14) : 0;
+        const rollLerp = 1 - Math.exp(-8 * dt);
+        cam.roll += (targetRoll - cam.roll) * rollLerp;
+        cam.shiftX += (targetShiftX - cam.shiftX) * rollLerp;
+        cam.shiftY += (targetShiftY - cam.shiftY) * rollLerp;
 
         shake = Math.max(0, shake - dt * 28);
 
@@ -2323,8 +2588,13 @@
           e.kbX *= damp;
           e.kbY *= damp;
 
-          // Contact damage with player
-          if (d < e.radius + player.radius - 2 && player.invuln <= 0) {
+          // Contact damage with player (Graze Shield gives a forgiving hurtbox & rewards near misses)
+          const hurtR = save.assistGraze ? (e.radius + player.radius - 5) : (e.radius + player.radius - 2);
+          const grazeR = e.radius + player.radius + 13;
+          if (save.assistGraze && e.grazedAt !== undefined) {
+            if (runTime - e.grazedAt > 2.2) e.grazedAt = undefined;
+          }
+          if (d < hurtR && player.invuln <= 0) {
             player.hp -= e.dmg;
             player.invuln = 0.6;
             shake = 7;
@@ -2335,6 +2605,14 @@
               triggerGameOver();
               return;
             }
+          } else if (save.assistGraze && d < grazeR && d >= hurtR && e.grazedAt === undefined && Math.hypot(player.vx, player.vy) > 40) {
+            e.grazedAt = runTime;
+            player.grazeBoost = 0.42;
+            addParticles((player.x + e.x) / 2, (player.y + e.y) / 2, "#57d1b6", 4, 85);
+            addFloatText(player.x, player.y - 26, "GRAZE +1", "#57d1b6", false);
+            playTone(760, 0.06, "sine", 0.025, 980);
+            gainXP(1);
+            if (state !== "playing") return;
           }
         }
 
@@ -2409,6 +2687,10 @@
           arcs[i].life -= dt;
           if (arcs[i].life <= 0) arcs.splice(i, 1);
         }
+        for (let i = afterimages.length - 1; i >= 0; i--) {
+          afterimages[i].life -= dt;
+          if (afterimages[i].life <= 0) afterimages.splice(i, 1);
+        }
 
         updateHUD();
       }
@@ -2417,34 +2699,62 @@
       function render() {
         ctx.save();
 
+        // Fill base background so rotating corners never flash empty
+        ctx.fillStyle = "#161d1a";
+        ctx.fillRect(0, 0, viewW, viewH);
+
         // Screen shake offset
         const sx = shake > 0 ? (Math.random() - 0.5) * shake * 1.8 : 0;
         const sy = shake > 0 ? (Math.random() - 0.5) * shake * 1.8 : 0;
 
-        // World transform
-        const ox = viewW / 2 - cam.x + sx;
-        const oy = viewH / 2 - cam.y + sy;
-
-        // Tiled textured stone floor
+        // World transform with Board Tilt (marble-board roll & slide)
         ctx.save();
-        ctx.translate(ox, oy);
+        ctx.translate(viewW / 2 + sx + (cam.shiftX || 0), viewH / 2 + sy + (cam.shiftY || 0));
+        if (save.assistCameraTilt && Math.abs(cam.roll || 0) > 0.0005) {
+          ctx.rotate(cam.roll);
+          ctx.scale(1.06, 1.06);
+        }
+        ctx.translate(-cam.x, -cam.y);
+
+        // Oversized tiled stone floor so rotation shows no gaps
+        const pad = 220;
         if (tilePattern) {
           ctx.fillStyle = tilePattern;
-          ctx.fillRect(cam.x - viewW / 2 - 40, cam.y - viewH / 2 - 40, viewW + 80, viewH + 80);
+          ctx.fillRect(cam.x - viewW / 2 - pad, cam.y - viewH / 2 - pad, viewW + pad * 2, viewH + pad * 2);
         } else {
           ctx.fillStyle = "#161d1a";
-          ctx.fillRect(cam.x - viewW / 2, cam.y - viewH / 2, viewW, viewH);
+          ctx.fillRect(cam.x - viewW / 2 - pad, cam.y - viewH / 2 - pad, viewW + pad * 2, viewH + pad * 2);
         }
 
-        // Warm ambient lantern pool under player
+        // Warm ambient lantern pool (+ Momentum Carve aura) under player
         if (player) {
-          const glow = ctx.createRadialGradient(player.x, player.y, 10, player.x, player.y, 260);
-          glow.addColorStop(0, "rgba(242, 184, 75, 0.14)");
-          glow.addColorStop(0.5, "rgba(242, 184, 75, 0.04)");
+          const m = save.assistMomentum ? (player.momentum || 0) : 0;
+          const glowR = 260 + m * 65;
+          const glow = ctx.createRadialGradient(player.x, player.y, 10, player.x, player.y, glowR);
+          glow.addColorStop(0, `rgba(242, 184, 75, ${0.14 + m * 0.14})`);
+          glow.addColorStop(0.5, `rgba(242, 184, 75, ${0.04 + m * 0.05})`);
           glow.addColorStop(1, "rgba(242, 184, 75, 0)");
           ctx.fillStyle = glow;
           ctx.beginPath();
-          ctx.arc(player.x, player.y, 260, 0, Math.PI * 2);
+          ctx.arc(player.x, player.y, glowR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Subtle momentum charge ring right on the floor
+          if (m > 0.08) {
+            ctx.strokeStyle = `rgba(242, 184, 75, ${0.18 + m * 0.45})`;
+            ctx.lineWidth = 2 + m * 1.5;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, 34 + m * 10, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * m);
+            ctx.stroke();
+          }
+        }
+
+        // Flick Dash afterimages
+        for (const ai of afterimages) {
+          const a = Math.max(0, ai.life / ai.maxLife);
+          ctx.fillStyle = `rgba(87, 209, 182, ${a * 0.42})`;
+          ctx.beginPath();
+          ctx.arc(ai.x, ai.y, 12, 0, Math.PI * 2);
           ctx.fill();
         }
 
@@ -2716,6 +3026,22 @@
         ctx.globalAlpha = 1;
 
         ctx.restore(); // end world transform
+
+        // Foreground parallax embers/dust motes that slide with Board Tilt
+        if (save.assistCameraTilt && parallaxDust.length > 0) {
+          ctx.save();
+          const wrapW = Math.max(800, viewW + 120);
+          const wrapH = Math.max(600, viewH + 120);
+          for (const pt of parallaxDust) {
+            const px = ((((pt.x - cam.x * (1 + pt.depth * 0.45) + cam.shiftX * 2.1 * pt.depth) % wrapW) + wrapW) % wrapW) - 60;
+            const py = ((((pt.y - cam.y * (1 + pt.depth * 0.45) + cam.shiftY * 2.1 * pt.depth) % wrapH) + wrapH) % wrapH) - 60;
+            ctx.fillStyle = `rgba(242, 212, 150, ${pt.alpha})`;
+            ctx.beginPath();
+            ctx.arc(px, py, pt.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
 
         // Virtual drag indicator on screen space when dragging
         if (drag.active && state === "playing") {
