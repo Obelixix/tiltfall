@@ -1474,10 +1474,10 @@
       function relativeTiltFromMatrices(R0, R) {
         // Compute R_rel = R0^T * R (relative rotation in the resting phone's own screen axes)
         // We only need elements (2,0) and (2,1) of R_rel:
-        //   rel20 = col2(R0) . col0(R)  => -sin(roll) in resting phone frame
-        //   rel21 = col2(R0) . col1(R)  =>  sin(pitch) in resting phone frame
+        //   rel20 = -(col2(R0) . col0(R))  =>  sin(roll) in resting phone frame (right down = +X)
+        //   rel21 =   col2(R0) . col1(R)   =>  sin(pitch) in resting phone frame
         // This works in ANY posture — upright, flat, upside-down, or laying on your side!
-        const rel20 = R0[2] * R[0] + R0[5] * R[3] + R0[8] * R[6];
+        const rel20 = -(R0[2] * R[0] + R0[5] * R[3] + R0[8] * R[6]);
         const rel21 = R0[2] * R[1] + R0[5] * R[4] + R0[8] * R[7];
         const sa = getScreenAngleRad();
         // Rotate by screen orientation so landscape/upside-down stay aligned with display axes
@@ -1735,7 +1735,7 @@
             sinY = rel.sinY;
           } else {
             // Fallback when alpha is unavailable
-            sinX = dot(tilt.rawW, tilt.right0);
+            sinX = -dot(tilt.rawW, tilt.right0);
             sinY = dot(tilt.rawW, tilt.up0);
           }
           let ax = Math.asin(Math.max(-1, Math.min(1, sinX))) * RAD2DEG;

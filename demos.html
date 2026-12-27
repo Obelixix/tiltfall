@@ -456,7 +456,7 @@
       }
 
       function relativeTilt(R0, R) {
-        const rel20 = R0[2] * R[0] + R0[5] * R[3] + R0[8] * R[6];
+        const rel20 = -(R0[2] * R[0] + R0[5] * R[3] + R0[8] * R[6]);
         const rel21 = R0[2] * R[1] + R0[5] * R[4] + R0[8] * R[7];
         const sa = screenAng();
         return {
@@ -547,7 +547,7 @@
             const rel = relativeTilt(tilt.baseR, tilt.rawR);
             sx = rel.sinX; sy = rel.sinY;
           } else {
-            sx = dot(tilt.rawW, tilt.right0);
+            sx = -dot(tilt.rawW, tilt.right0);
             sy = dot(tilt.rawW, tilt.up0);
           }
           const ax = Math.asin(Math.max(-1, Math.min(1, sx))) * RAD2DEG;
