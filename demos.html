@@ -689,7 +689,7 @@
         else flow = Math.max(1, flow - dt * 0.55);
 
         const spd = 215 * (1 + (flow - 1) * 0.08) * (onLey ? 1.25 : 1);
-        const lerp = 1 - Math.exp((mag > 0.06 ? 18 : 11) * dt);
+        const lerp = 1 - Math.exp(-(mag > 0.06 ? 18 : 11) * dt);
         s.vx += (tilt.inputX * spd - s.vx) * lerp;
         s.vy += (tilt.inputY * spd - s.vy) * lerp;
         s.px += s.vx * dt; s.py += s.vy * dt;
@@ -1103,7 +1103,7 @@
         const l = lState;
         const mag = Math.hypot(tilt.inputX, tilt.inputY);
         const spd = 240 * (1 + (flow - 1) * 0.08);
-        const lerp = 1 - Math.exp((mag > 0.06 ? 18 : 11) * dt);
+        const lerp = 1 - Math.exp(-(mag > 0.06 ? 18 : 11) * dt);
         l.vx += (tilt.inputX * spd - l.vx) * lerp;
         l.vy += (tilt.inputY * spd - l.vy) * lerp;
         l.px += l.vx * dt; l.py += l.vy * dt;
